@@ -270,6 +270,19 @@ begin
      interval_days, weekly_target_min, weekly_target_max,
      target_sets, target_reps, hold_seconds, load_lbs, display_order)
   values
+    -- Warm-up, 30 seconds each, daily (added Dec 2026).
+    (p_user_id, 'Jumping', 'Warm-up',
+     'Drive the jump from your hips, not just your calves. Squeeze your glutes as you push off.',
+     'daily', 1, null, null, null, 1, null, 30, null, 1),
+
+    (p_user_id, 'Butt Kicks', 'Warm-up',
+     'Light jog in place, heels up toward your glutes.',
+     'daily', 1, null, null, null, 1, null, 30, null, 2),
+
+    (p_user_id, 'Elevated Cycling', 'Warm-up',
+     'Lying on your back with hips raised, pedal your legs in the air like riding a bike.',
+     'daily', 1, null, null, null, 1, null, 30, null, 3),
+
     (p_user_id, 'Hip CAR', 'Hip Mobility',
      'Both directions, full circle. Daily, especially before and after track sessions.',
      'daily', 1, null, null, null, 3, 8, null, null, 10),
@@ -278,41 +291,9 @@ begin
      'Seated 90/90, rotating both knees under control. Daily, especially before and after track sessions.',
      'daily', 1, null, null, null, 1, 10, null, null, 20),
 
-    (p_user_id, 'Single Leg Squat', 'Hip Strength',
-     'Holding 10 lb. Progress reps to 10, then 12, before adding 5 lb. Reduce range or weight if hip pain occurs.',
-     'times_per_week', 1, null, 2, 2, 3, 8, null, 10.0, 30),
-
-    (p_user_id, 'Lateral Step Down with Band', 'Hip Strength',
-     'Against a light resistance band. Focus on hip abductor engagement. Progress to a heavier band, add weight, or raise the step.',
-     'times_per_week', 1, null, 2, 2, 4, 8, null, null, 40),
-
     (p_user_id, 'Single Leg RDL', 'Hip Strength',
      'With 10 lb, both sides. Progress weight in 5 lb increments once stable and non-fatigued.',
-     'times_per_week', 1, null, 2, 2, 4, 8, null, 10.0, 50),
-
-    (p_user_id, 'Hip Internal Rotation with Block', 'Hip Strength',
-     'Against a block. Progress reps two at a time, up to 10-12.',
-     'times_per_week', 1, null, 2, 2, 4, 6, null, null, 60),
-
-    (p_user_id, 'Dead Bug', 'Core / Hip Flexors',
-     '2 sets of 10 reps, 5 each side. Optional progression: resistance band tied to the ankle, opposite arm and leg extended.',
-     'times_per_week', 1, null, 2, 2, 2, 10, null, null, 70),
-
-    (p_user_id, 'Foam Pad Balance', 'Balance / Stability',
-     'Single leg stance on a foam pad, 30-second holds. Add a knee bend to progress. For balance and stability.',
-     'times_per_week', 1, null, 2, 2, 3, null, 30, null, 75),
-
-    (p_user_id, 'Kneeling Hip Flexor Stretch', 'Mobility / Stretch',
-     'Half-kneeling. Tuck the pelvis, squeeze the glute, drive gently forward. 30-second hold each side. As needed, and after a track session.',
-     'as_needed', 1, null, null, null, 1, null, 30, null, 80),
-
-    (p_user_id, 'Hip Adductor Stretch', 'Mobility / Stretch',
-     'Groin stretch, 30-second hold each side. As needed, and after a track session.',
-     'as_needed', 1, null, null, null, 1, null, 30, null, 90),
-
-    (p_user_id, 'Hamstring Stretch', 'Mobility / Stretch',
-     'Long-leg hamstring stretch, 30-second hold each side. As needed, and after a track session.',
-     'as_needed', 1, null, null, null, 1, null, 30, null, 100)
+     'times_per_week', 1, null, 2, 2, 4, 8, null, 10.0, 50)
   on conflict (user_id, name) do nothing;
 
   -- No appointment is seeded. Roland's 22 Sep summary says a discharge

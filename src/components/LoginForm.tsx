@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { errorMessage } from '@/lib/errors';
+import { LogoMark } from './icons';
 
 type Mode = 'signin' | 'signup' | 'magic';
 
@@ -44,8 +45,8 @@ export function LoginForm() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
       <div className="mb-6 text-center">
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-lg font-bold text-accent-fg">
-          PT
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-fg">
+          <LogoMark className="h-7 w-7" />
         </span>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Physio Tracker</h1>
         <p className="mt-1 text-sm text-muted">

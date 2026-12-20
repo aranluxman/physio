@@ -47,6 +47,22 @@ interface PhysioState {
   notes: TherapistNote[];
 }
 
+export interface NoteInput {
+  id?: string;
+  body: string;
+  category: string;
+  is_pinned: boolean;
+}
+
+export interface AppointmentInput {
+  id?: string;
+  /** Absolute instant, ISO 8601. */
+  scheduled_at: string;
+  /** IANA zone the time was entered in, used to display it. */
+  timezone: string;
+  location: string | null;
+}
+
 const EMPTY: PhysioState = { exercises: [], logs: [], appointments: [], notes: [] };
 
 export function usePhysio() {
@@ -266,6 +282,73 @@ export function usePhysio() {
     await refresh();
   }, [refresh]);
 
+  /**
+   * Notes and appointments are low-traffic, so their writes are not optimistic:
+   * write, then refetch so ordering (pinned first, soonest appointment) stays
+   * right. They throw on failure so the form that called them can show the
+   * error next to the fields instead of at the top of the page.
+   */
+  const saveNote = useCallback(
+    async (note: NoteInput) => {
+      if (!user) return;
+      const supabase = getSupabase();
+      const fields = { body: note.body, category: note.category, is_pinned: note.is_pinned };
+      if (note.id) {
+        const { error: e } = await supabase.from('physio_therapist_notes').update(fields).eq('id', note.id);
+        if (e) throw e;
+      } else {
+        const lastOrder = data.notes.reduce((max, n) => Math.max(max, n.display_order), 0);
+        const { error: e } = await supabase
+          .from('physio_therapist_notes')
+          .insert({ ...fields, user_id: user.id, display_order: lastOrder + 10 });
+        if (e) throw e;
+      }
+      await refresh();
+    },
+    [user, data.notes, refresh],
+  );
+
+  const deleteNote = useCallback(
+    async (id: string) => {
+      const { error: e } = await getSupabase().from('physio_therapist_notes').delete().eq('id', id);
+      if (e) throw e;
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const saveAppointment = useCallback(
+    async (appt: AppointmentInput) => {
+      if (!user) return;
+      const supabase = getSupabase();
+      const fields = {
+        scheduled_at: appt.scheduled_at,
+        timezone: appt.timezone,
+        location: appt.location,
+      };
+      if (appt.id) {
+        const { error: e } = await supabase.from('physio_appointments').update(fields).eq('id', appt.id);
+        if (e) throw e;
+      } else {
+        const { error: e } = await supabase
+          .from('physio_appointments')
+          .insert({ ...fields, user_id: user.id });
+        if (e) throw e;
+      }
+      await refresh();
+    },
+    [user, refresh],
+  );
+
+  const deleteAppointment = useCallback(
+    async (id: string) => {
+      const { error: e } = await getSupabase().from('physio_appointments').delete().eq('id', id);
+      if (e) throw e;
+      await refresh();
+    },
+    [refresh],
+  );
+
   const plan = useMemo(
     () => buildDailyPlan(data.exercises, data.logs, today),
     [data.exercises, data.logs, today],
@@ -294,6 +377,10 @@ export function usePhysio() {
     unlogSession,
     annotateToday,
     seedRegimen,
+    saveNote,
+    deleteNote,
+    saveAppointment,
+    deleteAppointment,
     clearError: () => setError(null),
   };
 }
