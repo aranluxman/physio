@@ -173,3 +173,34 @@ export function SparkleIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function PencilIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3Z" />
+      <path d="m14 8 3 3" />
+    </svg>
+  );
+}
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+/**
+ * The app's mark: an "AL" monogram drawn as strokes rather than set in a font,
+ * so it renders the same in the nav, on the sign-in screen and in the
+ * favicon/PWA icons (public/icon.svg uses the same geometry at 8x scale).
+ */
+export function LogoMark(props: IconProps) {
+  return (
+    <svg {...base({ strokeWidth: 2.3, ...props })}>
+      <path d="M3.25 19 7.75 5l4.5 14M5.25 14h5" />
+      <path d="M14.75 5v14h6" />
+    </svg>
+  );
+}

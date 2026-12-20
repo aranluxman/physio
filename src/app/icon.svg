@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
   <rect width="192" height="192" rx="44" fill="#146b64"/>
-  <g stroke="#ffffff" stroke-width="17" stroke-linecap="round" fill="none">
-    <path d="M56 140v-34"/>
-    <path d="M96 140v-64"/>
-    <path d="M136 140v-88"/>
+  <!-- "AL" monogram: same geometry as LogoMark in src/components/icons.tsx, at 8x. -->
+  <g stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M26 152 62 40l36 112M42 112h40"/>
+    <path d="M118 40v112h48"/>
   </g>
-  <circle cx="136" cy="40" r="14" fill="#ffffff"/>
 </svg>

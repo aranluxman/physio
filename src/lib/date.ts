@@ -105,3 +105,22 @@ export function countdownTo(timestamp: string, now: Date = new Date()): Countdow
     isPast: diff < 0,
   };
 }
+
+/**
+ * Format an instant for an <input type="datetime-local">, which wants local
+ * wall-clock "YYYY-MM-DDTHH:mm" with no zone.
+ */
+export function toDateTimeLocalValue(timestamp: string): string {
+  const d = new Date(timestamp);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** The device's IANA zone, e.g. "America/Toronto". */
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Toronto';
+  } catch {
+    return 'America/Toronto';
+  }
+}

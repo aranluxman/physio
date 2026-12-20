@@ -5,6 +5,7 @@ import { usePhysio } from '@/hooks/usePhysio';
 import { ProgressBar } from '@/components/ProgressBar';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { NotesPanel } from '@/components/NotesPanel';
+import { AppointmentCard } from '@/components/AppointmentCard';
 import { EmptyRegimen } from '@/components/EmptyRegimen';
 import { DayComplete } from '@/components/DayComplete';
 import { formatLongDate } from '@/lib/date';
@@ -24,6 +25,11 @@ export default function DashboardPage() {
     unlogSession,
     annotateToday,
     seedRegimen,
+    nextAppointment,
+    saveNote,
+    deleteNote,
+    saveAppointment,
+    deleteAppointment,
   } = usePhysio();
 
   const todaysLogsByExercise = useMemo(() => {
@@ -111,7 +117,13 @@ export default function DashboardPage() {
         </>
       )}
 
-      <NotesPanel notes={notes} />
+      <AppointmentCard
+        appointment={nextAppointment}
+        onSave={saveAppointment}
+        onDelete={deleteAppointment}
+      />
+
+      <NotesPanel notes={notes} onSave={saveNote} onDelete={deleteNote} />
     </div>
   );
 }

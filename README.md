@@ -32,7 +32,9 @@ show a tick box — an extra session is never blocked — but they don't inflate
 denominator.
 
 Below the checklist: the next appointment with a live day/hour/minute countdown, and
-the pinned therapist notes.
+the therapist notes. Both are editable in the app: tap the pencil on the appointment to
+change its date, time or location (or "Set next appointment" once one has passed), and
+use "Add note" or a note's pencil to add, edit, pin or delete therapist notes.
 
 **Schedule (`/schedule`)** — the whole prescribed regimen, grouped by frequency
 (daily/multi-daily, every 2 days, 2–3x per week) with dosage and technique cues.
@@ -44,11 +46,11 @@ note entries.
 
 | Frequency | Rule | Used by |
 | --- | --- | --- |
-| `daily` | Due every day, one session. | Hip CAR |
-| `times_per_day` | Due every day, N sessions. | 90:90 rotations, all three stretches |
-| `every_n_days` | Due when N days have passed since the last logged session; **Rest** otherwise. Never logged ⇒ due now. Flagged *overdue* once it slips past. | Dead Bug |
-| `as_needed` | Never owed and never overdue — always available to log, and excluded from the daily target. | The three hip stretches |
-| `times_per_week` | Counts sessions in the current Mon–Sun week. Below the minimum ⇒ **Due**; between min and max ⇒ **Optional**; at max ⇒ **Rest** until Monday. Flagged *don't skip* when the sessions still owed match the days left in the week. | The four strength exercises |
+| `daily` | Due every day, one session. | The three warm-ups, Hip CAR, 90:90 rotations |
+| `times_per_day` | Due every day, N sessions. | Not used right now |
+| `every_n_days` | Due when N days have passed since the last logged session; **Rest** otherwise. Never logged ⇒ due now. Flagged *overdue* once it slips past. | Not used right now |
+| `as_needed` | Never owed and never overdue — always available to log, and excluded from the daily target. | Not used right now |
+| `times_per_week` | Counts sessions in the current Mon–Sun week. Below the minimum ⇒ **Due**; between min and max ⇒ **Optional**; at max ⇒ **Rest** until Monday. Flagged *don't skip* when the sessions still owed match the days left in the week. | Single Leg RDL |
 
 All calendar maths runs in **your local timezone** (dates are derived from the browser
 clock, not UTC), so a 10pm session is logged against today, not tomorrow.
@@ -57,19 +59,14 @@ clock, not UTC), so a 10pm session is logged against today, not tomorrow.
 
 | Exercise | Category | Dosage | Schedule |
 | --- | --- | --- | --- |
+| Jumping | Warm-up | 30s (drive from the hips, squeeze glutes) | Daily |
+| Butt Kicks | Warm-up | 30s | Daily |
+| Elevated Cycling | Warm-up | 30s | Daily |
 | Hip CAR | Hip Mobility | 3 sets × 8 reps | Daily |
 | Hip 90:90 Rotations | Hip Mobility | 10 reps | Daily |
-| Single Leg Squat | Hip Strength | 3 sets × 8 reps, 10 lbs | 2x per week |
-| Lateral Step Down with Band | Hip Strength | 4 sets × 8 reps, light band | 2x per week |
 | Single Leg RDL | Hip Strength | 4 sets × 8 reps, 10 lbs | 2x per week |
-| Hip Internal Rotation with Block | Hip Strength | 4 sets × 6 reps | 2x per week |
-| Dead Bug | Core / Hip Flexors | 2 sets × 10 reps (5 each side) | 2x per week |
-| Foam Pad Balance | Balance / Stability | 3 × 30s single leg holds | 2x per week |
-| Kneeling Hip Flexor Stretch | Mobility / Stretch | 30s hold | As needed |
-| Hip Adductor Stretch | Mobility / Stretch | 30s hold | As needed |
-| Hamstring Stretch | Mobility / Stretch | 30s hold | As needed |
 
-Current as of Roland Sanares' discharge summary of 6 October 2026. Discharged to independent maintenance; return within 3 months (by January 2027) needs no new assessment.
+Updated December 2026: a daily warm-up added and the program trimmed to these six, based on Roland Sanares' discharge summary of 6 October 2026. Discharged to independent maintenance; return within 3 months (by January 2027) needs no new assessment.
 
 
 ---
@@ -105,7 +102,7 @@ Every object is prefixed `physio_` so the app can share a Supabase project with 
 other apps without colliding on generic names like `logs` or `appointments`.
 
 **On first sign-in the dashboard shows a "Load my regimen" button** — tap it once and
-the eight exercises, the appointment and the therapist notes appear. That calls
+the six exercises and the therapist notes appear (add the appointment from the Today page). That calls
 `physio_seed_my_regimen()` over RPC.
 
 ### Two things that will bite you if you skip them
