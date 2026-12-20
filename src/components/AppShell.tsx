@@ -39,17 +39,9 @@ function ConfigNotice() {
       <div className="card p-6">
         <h1 className="text-lg font-bold text-ink">Supabase is not configured</h1>
         <p className="mt-2 text-sm text-muted">
-          This build was created without the Supabase environment variables, so it cannot
-          reach your database. Set both of these and rebuild:
-        </p>
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-ink p-3 text-xs text-canvas">
-          {`NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`}
-        </pre>
-        <p className="mt-3 text-sm text-muted">
-          Locally they go in <code className="rounded bg-panel px-1">.env.local</code>. For
-          the deployed site they go in GitHub → Settings → Secrets and variables → Actions,
-          because they are baked in at build time.
+          Set <code className="rounded bg-panel px-1">SUPABASE_URL</code> and{' '}
+          <code className="rounded bg-panel px-1">SUPABASE_ANON_KEY</code> in{' '}
+          <code className="rounded bg-panel px-1">src/lib/supabase.ts</code>, then rebuild.
         </p>
       </div>
     </div>
