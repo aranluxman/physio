@@ -2,36 +2,34 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
 /**
- * Supabase now issues "publishable" keys (`sb_publishable_...`) in place of the
- * older "anon" JWT. Both work identically here, so accept either variable name
- * and prefer the newer one. Next.js only inlines `process.env.NEXT_PUBLIC_*`
- * where it is written out literally, hence the two separate reads.
+ * The project's URL and anon key live here, in the repo, rather than in the
+ * host's build environment. Both are public by design: they ship in every
+ * browser bundle, and row level security is what protects the data.
+ *
+ * They used to come from Cloudflare build variables. When the publishable key
+ * those variables pointed at was deleted in Supabase, every request failed
+ * with "Unregistered API key" and nobody could sign in. Keeping the values
+ * next to the code means a rebuild can never pick up a stale key again.
+ *
+ * Never put the service_role or secret key here: those bypass RLS.
  */
-const publishableKey =
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const SUPABASE_URL = 'https://zciulgqkqusjxomyapcz.supabase.co';
+const SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpjaXVsZ3FrcXVzanhvbXlhcGN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg5MDc5ODgsImV4cCI6MjA5NDQ4Mzk4OH0.bTD_xfUpDTu_LG8uSuj2bhV7l1VnxNR5WwPOFyrG2a8';
 
-/**
- * NEXT_PUBLIC_* values are inlined at build time. If the build ran without
- * them the app should say so plainly instead of throwing a cryptic error on
- * the first query.
- */
-export const isSupabaseConfigured = Boolean(url && publishableKey);
+export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 let client: SupabaseClient | null = null;
 
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
     throw new Error(
-      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and ' +
-        'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY), then rebuild.',
+      'Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in src/lib/supabase.ts.',
     );
   }
   if (!client) {
-    client = createClient(url as string, publishableKey as string, {
+    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,

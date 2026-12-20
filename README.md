@@ -136,28 +136,23 @@ http://localhost:3000/**
 https://<your-project>.pages.dev/**
 ```
 
-### Step 3 — Collect the Supabase environment variables
+### Step 3 — Point the app at your project
 
-**Project Settings → API** gives you two values:
+The project URL and anon key are set in [`src/lib/supabase.ts`](src/lib/supabase.ts)
+(`SUPABASE_URL` and `SUPABASE_ANON_KEY`), not in environment variables. Both are public
+by design: they ship in every browser bundle, and row level security is what protects
+the data. Keeping them in the repo means a build can never pick up a stale key from the
+host. (This app broke once with "Unregistered API key" because the Cloudflare build
+variable still held a publishable key that had been deleted in Supabase.)
 
-| Variable | Where to find it |
-| --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Project URL, e.g. `https://abcdefgh.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | The **publishable** key, starting `sb_publishable_` |
-
-Older projects issue a JWT **anon** key instead of a publishable key. Both work — set
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` in that case; the app accepts either variable and
-prefers the publishable one.
-
-Either key is designed to be public — it ships in the browser bundle, and row level
-security is what actually protects the data. **Never** put the `service_role` or
-`secret` key in this project; those bypass RLS entirely.
+To use a different project, copy its URL and **anon** (or publishable) key from
+**Project Settings → API Keys** into that file. **Never** put the `service_role` or
+`secret` key there; those bypass RLS entirely.
 
 ### Step 4 — Run it locally
 
 ```bash
 npm install
-cp .env.example .env.local     # then fill in the two values from step 3
 npm run dev                    # http://localhost:3000
 ```
 
@@ -194,43 +189,17 @@ Create it and copy it — Cloudflare shows it exactly once.
 
 ### Step 6 — Add the GitHub repository secrets
 
-**Account ID** — Cloudflare dashboard → **Workers & Pages**; the Account ID is in the
-right-hand sidebar (it's also the hex string in your dashboard URL).
-
-**API token** — Cloudflare dashboard → **My Profile → API Tokens → Create Token →
-Custom token**:
-
-- Permissions: `Account` → `Cloudflare Pages` → **Edit**
-- Account Resources: include your account
-- Create the token and copy it — it is shown exactly once.
-
-Now in GitHub: **Settings → Secrets and variables → Actions → New repository secret**,
-and add all four:
+Only needed if you deploy from GitHub Actions rather than Cloudflare's Git integration.
+In GitHub: **Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret | Value |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | The token you just created |
+| `CLOUDFLARE_API_TOKEN` | The token from step 5 |
 | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID |
-| `NEXT_PUBLIC_SUPABASE_URL` | From step 3 |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | From step 3 |
 
-The two Supabase values must be **Actions secrets**, not just a local `.env.local`.
-They're inlined into the JavaScript bundle at build time, so the build machine needs
-them — a build without them produces a site that shows a "Supabase is not configured"
-notice instead of the app.
-
-Optionally, under the **Variables** tab, add `CLOUDFLARE_PROJECT_NAME` if your Pages
-project isn't called `physio-tracker`.
-
-> **What build settings does Cloudflare need?** None. With direct upload, GitHub
-> Actions builds the site and uploads the finished `out/` folder, so there is no build
-> command, output directory or environment variable to set on Cloudflare's side. If a
-> screen is asking you for those, you are in the *Connect to Git* flow — back out and
-> choose Direct Upload instead. (If you deliberately want Cloudflare to build: preset
-> **None**, build command `npm run build`, output directory `out`, and add the Supabase
-> variables plus `NODE_VERSION=22` there — then delete `deploy.yml`, or every push will
-> deploy twice. Do not pick the "Next.js (Static HTML Export)" preset: its build command
-> uses `next export`, which was removed in Next 14.)
+The Supabase values are no longer secrets or build variables (see step 3), so any
+`NEXT_PUBLIC_SUPABASE_*` variables left on Cloudflare or GitHub are ignored and can be
+deleted.
 
 ### Step 7 — Push to `main` and watch it deploy
 
