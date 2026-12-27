@@ -1,193 +1,180 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { usePhysio } from '@/hooks/usePhysio';
+import { useAuth } from '@/hooks/useAuth';
 import { ProgressBar } from '@/components/ProgressBar';
 import { ExerciseCard } from '@/components/ExerciseCard';
-import { NotesPanel } from '@/components/NotesPanel';
 import { AppointmentCard } from '@/components/AppointmentCard';
-import { EmptyRegimen } from '@/components/EmptyRegimen';
 import { DayComplete } from '@/components/DayComplete';
-import { formatLongDate } from '@/lib/date';
-import type { PlanItem } from '@/lib/types';
+import { PushPrompt } from '@/components/PushCard';
+import { RoutineSheet } from '@/components/RoutineSheet';
+import { UploadSheet } from '@/components/UploadSheet';
+import { ErrorNote } from '@/components/ui/Controls';
+import { useToast } from '@/components/ui/Toast';
+import { ChevronDownIcon, ChevronRightIcon, EyeIcon, PlusIcon } from '@/components/icons';
+import { fromISODate } from '@/lib/date';
+import { displayName } from '@/lib/user';
+import type { Exercise, LogEntry, PlanItem } from '@/lib/types';
 
-export default function DashboardPage() {
+export default function TodayPage() {
   const {
-    exercises,
-    logs,
-    notes,
-    plan,
-    today,
-    loading,
-    error,
-    busyKeys,
-    logSession,
-    unlogSession,
-    annotateToday,
-    seedRegimen,
-    nextAppointment,
-    saveNote,
-    deleteNote,
-    saveAppointment,
-    deleteAppointment,
+    profile, exercises, logs, notes, plan, today, error, busyKeys,
+    logSession, unlogSession, annotateToday, setHidden,
+    nextAppointment, saveAppointment, deleteAppointment,
   } = usePhysio();
+  const { user } = useAuth();
+  const toast = useToast();
+  const [editing, setEditing] = useState<Exercise | null>(null);
+  const [adding, setAdding] = useState<'upload' | 'manual' | null>(null);
 
-  const todaysLogsByExercise = useMemo(() => {
-    const map = new Map<string, typeof logs>();
+  const todaysLogs = useMemo(() => {
+    const map = new Map<string, LogEntry[]>();
     for (const log of logs) {
       if (log.completed_on !== today) continue;
-      const list = map.get(log.exercise_id) ?? [];
-      list.push(log);
-      map.set(log.exercise_id, list);
+      map.set(log.exercise_id, [...(map.get(log.exercise_id) ?? []), log]);
     }
     return map;
   }, [logs, today]);
 
-  const toggle = (exerciseId: string, sessionIndex: number, checked: boolean) => {
-    if (checked) void unlogSession(exerciseId, sessionIndex);
-    else void logSession(exerciseId, sessionIndex);
-  };
-
-  const dueNow = plan.items.filter((i) => i.status === 'due');
-  const rest = plan.items.filter((i) => i.status !== 'due');
+  const by = (...statuses: PlanItem['status'][]) => plan.items.filter((i) => statuses.includes(i.status));
+  const due = by('due');
+  const optional = by('optional');
+  const done = by('done');
+  const resting = by('resting');
+  const hidden = by('hidden');
   const allDone = plan.totalRequired > 0 && plan.totalCompleted >= plan.totalRequired;
+  const hasRoutines = exercises.some((e) => !e.archived_at);
+  const pinned = notes.filter((n) => n.is_pinned).slice(0, 2);
+  const firstName = displayName(user).split(' ')[0];
 
-  if (loading) return <SkeletonList />;
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Today</h1>
-        <p className="mt-0.5 text-sm text-muted">{formatLongDate(today)}</p>
-      </div>
-
-      {error && (
-        <p
-          className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-fg"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
-
-      {exercises.length === 0 ? (
-        <EmptyRegimen onSeed={seedRegimen} />
-      ) : (
-        <>
-          {allDone ? (
-            <DayComplete sessions={plan.totalRequired} />
-          ) : (
-            <section className="card p-5">
-              <ProgressBar
-                percent={plan.percent}
-                completed={plan.totalCompleted}
-                required={plan.totalRequired}
-              />
-            </section>
-          )}
-
-          {dueNow.length > 0 && (
-            <Section title="Due today" count={dueNow.length}>
-              <CardList
-                items={dueNow}
-                today={today}
-                busyKeys={busyKeys}
-                logsFor={todaysLogsByExercise}
-                onToggle={toggle}
-                onAnnotate={annotateToday}
-              />
-            </Section>
-          )}
-
-          {rest.length > 0 && (
-            <Section
-              title={dueNow.length === 0 ? 'Your exercises' : 'Completed & not scheduled'}
-              count={rest.length}
-            >
-              <CardList
-                items={rest}
-                today={today}
-                busyKeys={busyKeys}
-                logsFor={todaysLogsByExercise}
-                onToggle={toggle}
-                onAnnotate={annotateToday}
-              />
-            </Section>
-          )}
-        </>
-      )}
-
-      <AppointmentCard
-        appointment={nextAppointment}
-        onSave={saveAppointment}
-        onDelete={deleteAppointment}
-      />
-
-      <NotesPanel notes={notes} onSave={saveNote} onDelete={deleteNote} />
-    </div>
-  );
-}
-
-function Section({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <section>
-      <h2 className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-faint">
-        {title}
-        <span className="chip-muted !px-2 !py-0.5 tabular-nums">{count}</span>
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function CardList({
-  items,
-  today,
-  busyKeys,
-  logsFor,
-  onToggle,
-  onAnnotate,
-}: {
-  items: PlanItem[];
-  today: string;
-  busyKeys: Set<string>;
-  logsFor: Map<string, ReturnType<typeof usePhysio>['logs']>;
-  onToggle: (exerciseId: string, sessionIndex: number, checked: boolean) => void;
-  onAnnotate: (exerciseId: string, painLevel: number | null, note: string | null) => void;
-}) {
-  return (
-    <ul className="space-y-3">
+  const cards = (items: PlanItem[]) => (
+    <ul className="space-y-2.5">
       {items.map((item) => (
         <ExerciseCard
           key={item.exercise.id}
           item={item}
           today={today}
-          todaysLogs={logsFor.get(item.exercise.id) ?? []}
+          todaysLogs={todaysLogs.get(item.exercise.id) ?? []}
           busyKeys={busyKeys}
-          onToggleSession={onToggle}
-          onAnnotate={onAnnotate}
+          onToggleSession={(id, index, checked) =>
+            void (checked ? unlogSession(id, index) : logSession(id, index))
+          }
+          onAnnotate={annotateToday}
+          onEdit={() => setEditing(item.exercise)}
+          onHide={() => {
+            const { id, name } = item.exercise;
+            void setHidden(id, true);
+            toast(`${name} is hidden until tomorrow`, {
+              action: { label: 'Undo', run: () => void setHidden(id, false) },
+            });
+          }}
         />
       ))}
     </ul>
   );
+
+  return (
+    <div className="space-y-7">
+      <header>
+        <p className="text-[15px] text-muted">
+          {fromISODate(today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+        </p>
+        <h1 className="page-title mt-0.5">Hi {firstName}</h1>
+        {profile?.purpose && (
+          <p className="mt-1 text-[15px] text-muted">
+            You&rsquo;re doing this so you can {profile.purpose.replace(/[.!]+$/, '')}.
+          </p>
+        )}
+      </header>
+
+      <ErrorNote>{error}</ErrorNote>
+
+      {!hasRoutines ? (
+        <section className="card p-6 text-center">
+          <h2 className="text-xl font-bold tracking-[-0.018em] text-ink">Add your routine</h2>
+          <p className="mx-auto mt-1.5 max-w-sm text-[15px] leading-relaxed text-muted">
+            Take a photo of the exercise sheet from your physio and it becomes your daily checklist.
+          </p>
+          <div className="mx-auto mt-5 max-w-xs space-y-2">
+            <button type="button" className="btn-primary w-full" onClick={() => setAdding('upload')}>
+              <PlusIcon className="h-5 w-5" />
+              Upload your routine
+            </button>
+            <button type="button" className="btn-ghost w-full" onClick={() => setAdding('manual')}>
+              Add one by hand
+            </button>
+          </div>
+        </section>
+      ) : allDone ? (
+        <DayComplete sessions={plan.totalRequired} />
+      ) : (
+        <section className="card p-5">
+          <ProgressBar percent={plan.percent} completed={plan.totalCompleted} required={plan.totalRequired} />
+        </section>
+      )}
+
+      {hasRoutines && <PushPrompt />}
+
+      {due.length > 0 && <Section title="To do">{cards(due)}</Section>}
+      {optional.length > 0 && <Section title="If you want to">{cards(optional)}</Section>}
+      {done.length > 0 && <Section title="Done">{cards(done)}</Section>}
+
+      {(resting.length > 0 || hidden.length > 0) && (
+        <details className="group">
+          <summary className="focus-ring flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 rounded-xl [&::-webkit-details-marker]:hidden">
+            <span className="section-title">Not today</span>
+            <span className="text-[15px] tabular-nums text-muted">{resting.length + hidden.length}</span>
+            <ChevronDownIcon className="h-4 w-4 text-muted transition-transform duration-200 group-open:rotate-180" />
+          </summary>
+          <div className="mt-2 space-y-2.5">
+            {hidden.length > 0 && (
+              <ul className="card divide-y divide-line">
+                {hidden.map(({ exercise }) => (
+                  <li key={exercise.id} className="flex items-center justify-between gap-3 py-1.5 pl-4 pr-2">
+                    <span className="text-[15px] text-muted">{exercise.name}</span>
+                    <button type="button" className="btn-ghost !px-3" onClick={() => void setHidden(exercise.id, false)}>
+                      <EyeIcon className="h-[18px] w-[18px]" />
+                      Show
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {resting.length > 0 && cards(resting)}
+          </div>
+        </details>
+      )}
+
+      {pinned.length > 0 && (
+        <Section title="From your physio">
+          <Link href="/coach/?tab=notes" className="card focus-ring flex items-center gap-3 p-4">
+            <ul className="min-w-0 flex-1 space-y-2">
+              {pinned.map((n) => (
+                <li key={n.id} className="text-[15px] leading-relaxed text-ink">{n.body}</li>
+              ))}
+            </ul>
+            <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
+            <span className="sr-only">See all notes</span>
+          </Link>
+        </Section>
+      )}
+
+      <AppointmentCard appointment={nextAppointment} onSave={saveAppointment} onDelete={deleteAppointment} />
+
+      {editing && <RoutineSheet exercise={editing} onClose={() => setEditing(null)} />}
+      {adding === 'upload' && <UploadSheet onClose={() => setAdding(null)} onManual={() => setAdding('manual')} />}
+      {adding === 'manual' && <RoutineSheet onClose={() => setAdding(null)} />}
+    </div>
+  );
 }
 
-function SkeletonList() {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-4">
-      <div className="h-8 w-32 animate-pulse rounded-lg bg-panel" />
-      <div className="h-32 animate-pulse rounded-2xl bg-panel" />
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-28 animate-pulse rounded-2xl bg-panel" />
-      ))}
-    </div>
+    <section>
+      <h2 className="section-title mb-2.5">{title}</h2>
+      {children}
+    </section>
   );
 }

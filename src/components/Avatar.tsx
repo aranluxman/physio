@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react';
 'use client';
 
+import type { CSSProperties } from 'react';
 import { avatarHue, initials } from '@/lib/user';
 
 interface Props {

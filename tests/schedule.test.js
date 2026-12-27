@@ -1,4 +1,4 @@
-const { buildDailyPlan, scheduleLabel, dosageLabel } = require('../.test-build/schedule');
+const { buildDailyPlan, scheduleLabel, dosageLabel } = require('../.test-build/src/lib/schedule');
 
 let pass = 0, fail = 0;
 function eq(actual, expected, label) {

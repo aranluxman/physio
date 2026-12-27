@@ -5,10 +5,10 @@ import { ThemeProvider } from '@/hooks/useTheme';
 import { AppShell } from '@/components/AppShell';
 
 export const metadata: Metadata = {
-  title: 'Physio Tracker',
-  description: 'Daily hip rehab checklist, schedule and pain log.',
+  title: 'My First Physio',
+  description: 'Turn your physio\'s exercise sheet into a daily checklist, get reminded, and send them your progress.',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Physio', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'My First Physio', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

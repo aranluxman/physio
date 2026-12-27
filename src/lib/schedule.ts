@@ -5,8 +5,28 @@
  * Pure functions only — no Supabase, no React — so the rules stay easy to
  * reason about and to test.
  */
-import type { DailyPlan, Exercise, LogEntry, PlanItem, PlanStatus } from './types';
-import { addDays, daysBetween, daysLeftInWeek, formatShortDate, startOfWeek } from './date';
+import type { DailyPlan, Exercise, LogEntry, PlanItem, PlanStatus, Skip } from './types';
+import {
+  addDays,
+  daysBetween,
+  daysLeftInWeek,
+  formatShortDate,
+  isoWeekday,
+  startOfWeek,
+  toISODate,
+} from './date';
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** [1,3,5] -> "Mon, Wed, Fri"; [1,2,3,4,5] -> "Weekdays". */
+export function daysLabel(days: number[]): string {
+  const sorted = Array.from(new Set(days)).sort((a, b) => a - b);
+  const key = sorted.join('');
+  if (key === '1234567') return 'Every day';
+  if (key === '12345') return 'Weekdays';
+  if (key === '67') return 'Weekends';
+  return sorted.map((d) => DAY_NAMES[d - 1]).join(', ');
+}
 
 /** Human-readable dosage, e.g. "3 sets x 8 reps" or "30s hold". */
 export function dosageLabel(exercise: Exercise): string {
@@ -18,21 +38,26 @@ export function dosageLabel(exercise: Exercise): string {
   return parts.join(' · ') || 'As prescribed';
 }
 
-/** Human-readable schedule rule, e.g. "3x per day" or "Every 2 days". */
+/** Human-readable schedule rule, e.g. "3x per day" or "Mon, Wed, Fri". */
 export function scheduleLabel(exercise: Exercise): string {
+  const perDay = exercise.sessions_per_day;
+  const days = exercise.days_of_week;
   switch (exercise.frequency) {
     case 'daily':
-      return 'Daily';
-    case 'times_per_day':
-      return `${exercise.sessions_per_day}x per day`;
+    case 'times_per_day': {
+      const times = exercise.frequency === 'times_per_day' && perDay > 1 ? `${perDay}x` : null;
+      if (days && days.length > 0 && days.length < 7) {
+        return times ? `${daysLabel(days)} · ${times} a day` : daysLabel(days);
+      }
+      return times ? `${times} per day` : 'Daily';
+    }
     case 'every_n_days':
-      return exercise.interval_days === 2
-        ? 'Every 2 days'
-        : `Every ${exercise.interval_days} days`;
+      return exercise.interval_days === 1 ? 'Daily' : `Every ${exercise.interval_days} days`;
     case 'times_per_week': {
       const min = exercise.weekly_target_min ?? 1;
       const max = exercise.weekly_target_max ?? min;
-      return max > min ? `${min}-${max}x per week` : `${min}x per week`;
+      const label = max > min ? `${min}-${max}x per week` : `${min}x per week`;
+      return perDay > 1 ? `${label} · ${perDay}x a day` : label;
     }
     case 'as_needed':
       return 'As needed';
@@ -42,31 +67,6 @@ export function scheduleLabel(exercise: Exercise): string {
       return 'Unscheduled';
   }
 }
-
-/** Grouping key used by the schedule view. */
-export function frequencyGroup(exercise: Exercise): string {
-  switch (exercise.frequency) {
-    case 'daily':
-    case 'times_per_day':
-      return 'Daily / Multiple times per day';
-    case 'every_n_days':
-      return 'Every 2 days';
-    case 'times_per_week':
-      return 'Twice a week';
-    case 'as_needed':
-      return 'As needed';
-    default:
-      return 'Other';
-  }
-}
-
-export const GROUP_ORDER = [
-  'Daily / Multiple times per day',
-  'Every 2 days',
-  'Twice a week',
-  'As needed',
-  'Other',
-];
 
 function countOn(logs: LogEntry[], exerciseId: string, iso: string): number {
   return logs.filter((l) => l.exercise_id === exerciseId && l.completed_on === iso).length;
@@ -87,15 +87,30 @@ function lastCompletedOnOrBefore(
   return latest;
 }
 
-function countInWeek(logs: LogEntry[], exerciseId: string, iso: string): number {
+/** Days this week the exercise was done in full, however often it was ticked. */
+function countInWeek(logs: LogEntry[], exercise: Exercise, iso: string): number {
   const weekStart = startOfWeek(iso);
-  const days = new Set<string>();
+  const perDay = new Map<string, number>();
   for (const log of logs) {
-    if (log.exercise_id !== exerciseId) continue;
-    if (log.completed_on >= weekStart && log.completed_on <= iso) days.add(log.completed_on);
+    if (log.exercise_id !== exercise.id) continue;
+    if (log.completed_on >= weekStart && log.completed_on <= iso) {
+      perDay.set(log.completed_on, (perDay.get(log.completed_on) ?? 0) + 1);
+    }
   }
-  // A weekly exercise counts once per day no matter how many times it is ticked.
-  return days.size;
+  let days = 0;
+  perDay.forEach((n) => {
+    if (n >= exercise.sessions_per_day) days += 1;
+  });
+  return days;
+}
+
+/** The next chosen weekday strictly after `iso`. */
+function nextChosenDay(days: number[], iso: string): string {
+  for (let i = 1; i <= 7; i++) {
+    const candidate = addDays(iso, i);
+    if (days.includes(isoWeekday(candidate))) return candidate;
+  }
+  return iso;
 }
 
 function planForExercise(exercise: Exercise, logs: LogEntry[], today: string): PlanItem {
@@ -111,6 +126,18 @@ function planForExercise(exercise: Exercise, logs: LogEntry[], today: string): P
     case 'daily':
     case 'times_per_day': {
       const required = exercise.frequency === 'daily' ? 1 : exercise.sessions_per_day;
+      const days = exercise.days_of_week;
+      if (days && days.length > 0 && !days.includes(isoWeekday(today))) {
+        return {
+          ...base,
+          requiredSessions: 0,
+          status: doneToday > 0 ? 'done' : 'resting',
+          statusLabel:
+            doneToday > 0
+              ? 'Extra session logged'
+              : `Rest day · next ${formatShortDate(nextChosenDay(days, today))}`,
+        };
+      }
       const status: PlanStatus = doneToday >= required ? 'done' : 'due';
       const statusLabel =
         required === 1
@@ -165,16 +192,27 @@ function planForExercise(exercise: Exercise, logs: LogEntry[], today: string): P
     case 'times_per_week': {
       const min = exercise.weekly_target_min ?? 1;
       const max = exercise.weekly_target_max ?? min;
-      const doneThisWeek = countInWeek(logs, exercise.id, today);
+      const doneThisWeek = countInWeek(logs, exercise, today);
       const daysLeft = daysLeftInWeek(today);
       const weekly = { done: doneThisWeek, min, max, daysLeftInWeek: daysLeft };
 
-      if (doneToday > 0) {
+      const perDay = exercise.sessions_per_day;
+      if (doneToday >= perDay) {
         return {
           ...base,
-          requiredSessions: 1,
+          requiredSessions: perDay,
           status: 'done',
           statusLabel: `Done today · ${doneThisWeek} of ${min} this week`,
+          weekly,
+        };
+      }
+      if (doneToday > 0) {
+        // Started today, so finish it, whatever the week's count says.
+        return {
+          ...base,
+          requiredSessions: perDay,
+          status: 'due',
+          statusLabel: `${doneToday} of ${perDay} sessions done today`,
           weekly,
         };
       }
@@ -202,7 +240,7 @@ function planForExercise(exercise: Exercise, logs: LogEntry[], today: string): P
       const urgent = owed >= daysLeft;
       return {
         ...base,
-        requiredSessions: 1,
+        requiredSessions: perDay,
         status: 'due',
         urgent,
         statusLabel: urgent
@@ -221,7 +259,7 @@ function planForExercise(exercise: Exercise, logs: LogEntry[], today: string): P
         statusLabel:
           doneToday > 0
             ? `Done ${doneToday}${doneToday === 1 ? ' time' : ' times'} today`
-            : 'Whenever you need it — and after a track session',
+            : 'Whenever you need it',
       };
 
     default:
@@ -235,17 +273,61 @@ function planForExercise(exercise: Exercise, logs: LogEntry[], today: string): P
   }
 }
 
-const STATUS_RANK: Record<PlanStatus, number> = { due: 0, optional: 1, done: 2, resting: 3 };
+const STATUS_RANK: Record<PlanStatus, number> = {
+  due: 0,
+  optional: 1,
+  done: 2,
+  resting: 3,
+  hidden: 4,
+};
+
+/** The local calendar day an instant falls on. */
+const dayOf = (timestamp: string) => toISODate(new Date(timestamp));
+
+/**
+ * Was this routine on the list on `iso`? A routine added on Friday was not
+ * missed on Monday, and one deleted today still counted yesterday. The first
+ * log wins over created_at, because imported history predates its row.
+ */
+function wasOnList(exercise: Exercise, firstLog: string | undefined, iso: string): boolean {
+  if (exercise.archived_at && iso >= dayOf(exercise.archived_at)) return false;
+  if (!exercise.is_active && !(exercise.paused_on && iso < exercise.paused_on)) return false;
+  if (!exercise.created_at) return true;
+  const created = dayOf(exercise.created_at);
+  const start = firstLog && firstLog < created ? firstLog : created;
+  return iso >= start;
+}
 
 /** Build today's checklist, ordered: due first, then optional, done, resting. */
 export function buildDailyPlan(
   exercises: Exercise[],
   logs: LogEntry[],
   today: string,
+  skips: Skip[] = [],
 ): DailyPlan {
+  const firstLog = new Map<string, string>();
+  for (const log of logs) {
+    const seen = firstLog.get(log.exercise_id);
+    if (!seen || log.completed_on < seen) firstLog.set(log.exercise_id, log.completed_on);
+  }
+  const skipped = new Set(
+    skips.filter((s) => s.skipped_on === today).map((s) => s.exercise_id),
+  );
+
   const items = exercises
-    .filter((e) => e.is_active)
-    .map((e) => planForExercise(e, logs, today))
+    .filter((e) => wasOnList(e, firstLog.get(e.id), today))
+    .map((e) => {
+      const item = planForExercise(e, logs, today);
+      // Hiding excuses what is left. Sessions already done still show as done.
+      if (!skipped.has(e.id) || item.status === 'done') return item;
+      return {
+        ...item,
+        status: 'hidden' as const,
+        requiredSessions: 0,
+        urgent: false,
+        statusLabel: 'Hidden for today',
+      };
+    })
     .sort((a, b) => {
       const byStatus = STATUS_RANK[a.status] - STATUS_RANK[b.status];
       if (byStatus !== 0) return byStatus;
@@ -273,8 +355,9 @@ export function dayCompletion(
   exercises: Exercise[],
   logs: LogEntry[],
   iso: string,
+  skips: Skip[] = [],
 ): { percent: number; required: number; completed: number } {
-  const plan = buildDailyPlan(exercises, logs, iso);
+  const plan = buildDailyPlan(exercises, logs, iso, skips);
   return {
     percent: plan.percent,
     required: plan.totalRequired,

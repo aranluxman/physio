@@ -2,71 +2,53 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChartIcon, CalendarIcon, LogoMark, TodayIcon } from './icons';
-import { ThemeToggle } from './ThemeToggle';
-import { ProfileMenu } from './ProfileMenu';
+import { ChartIcon, ChatIcon, LogoMark, StrengthIcon, TodayIcon } from './icons';
+import { Avatar } from './Avatar';
+import { useAuth } from '@/hooks/useAuth';
+import { displayName } from '@/lib/user';
 
 const LINKS = [
   { href: '/', label: 'Today', Icon: TodayIcon },
-  { href: '/schedule/', label: 'Schedule', Icon: CalendarIcon },
+  { href: '/workouts/', label: 'Workouts', Icon: StrengthIcon },
   { href: '/history/', label: 'History', Icon: ChartIcon },
+  { href: '/coach/', label: 'Coach', Icon: ChatIcon },
 ];
 
 const normalise = (p: string) => (p.endsWith('/') ? p : `${p}/`);
-const isActive = (pathname: string, href: string) =>
-  normalise(pathname) === normalise(href);
 
 export function NavBar() {
-  const pathname = usePathname();
+  const pathname = normalise(usePathname());
+  const { user } = useAuth();
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
+      <header className="glass-top top-0 z-30 pt-[env(safe-area-inset-top,0px)]">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
           <Link
             href="/"
-            className="focus-ring group flex items-center gap-2.5 rounded-lg"
-            aria-label="Physio Tracker, go to today"
+            className="focus-ring flex items-center gap-2.5 rounded-lg"
+            aria-label="My First Physio, go to today"
           >
-            <span
-              className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-accent
-                text-accent-fg shadow-card transition group-hover:scale-105"
-            >
+            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-accent text-accent-fg">
               <LogoMark className="h-[18px] w-[18px]" />
             </span>
-            <span className="flex flex-col leading-none">
-              <span className="text-[15px] font-semibold tracking-tight text-ink">
-                Physio Tracker
-              </span>
-              <span className="mt-0.5 hidden text-[11px] font-medium text-faint sm:block">
-                Hip rehab
-              </span>
-            </span>
+            <span className="text-[16px] font-semibold tracking-[-0.01em] text-ink">My First Physio</span>
           </Link>
 
           <nav aria-label="Main" className="hidden sm:block">
             <ul className="flex items-center gap-1">
               {LINKS.map(({ href, label }) => {
-                const active = isActive(pathname, href);
+                const active = pathname === href;
                 return (
                   <li key={href}>
                     <Link
                       href={href}
                       aria-current={active ? 'page' : undefined}
-                      className={`focus-ring relative flex h-9 items-center rounded-lg px-3
-                        text-sm font-medium transition ${
-                          active ? 'text-ink' : 'text-muted hover:bg-panel hover:text-ink'
-                        }`}
+                      className={`focus-ring flex h-10 items-center rounded-full px-4 text-[15px] font-medium transition duration-100 active:scale-[0.97] ${
+                        active ? 'bg-accent-soft text-accent-soft-fg' : 'text-muted hover:text-ink'
+                      }`}
                     >
                       {label}
-                      {/* Underline sits outside the text flow so nothing shifts. */}
-                      <span
-                        aria-hidden="true"
-                        className={`absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full
-                          bg-accent transition-all duration-200 ${
-                            active ? 'opacity-100' : 'scale-x-0 opacity-0'
-                          }`}
-                      />
                     </Link>
                   </li>
                 );
@@ -74,38 +56,34 @@ export function NavBar() {
             </ul>
           </nav>
 
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <ProfileMenu />
-          </div>
+          <Link
+            href="/profile/"
+            aria-label="Settings and sign out"
+            aria-current={pathname === '/profile/' ? 'page' : undefined}
+            className="focus-ring -mr-1.5 flex h-11 w-11 items-center justify-center rounded-full transition active:scale-95"
+          >
+            <Avatar name={displayName(user)} seed={user?.id} size="sm" />
+          </Link>
         </div>
       </header>
 
-      {/* Mobile tab bar */}
       <nav
         aria-label="Main"
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line
-          bg-surface/95 backdrop-blur-md sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:hidden"
       >
-        <ul className="mx-auto flex max-w-4xl">
+        <ul className="glass mx-auto flex max-w-md rounded-[26px] p-1.5">
           {LINKS.map(({ href, label, Icon }) => {
-            const active = isActive(pathname, href);
+            const active = pathname === href;
             return (
               <li key={href} className="flex-1">
                 <Link
                   href={href}
                   aria-current={active ? 'page' : undefined}
-                  className={`focus-ring relative flex flex-col items-center gap-0.5 px-2 pb-2 pt-2.5
-                    text-[11px] font-semibold transition ${
-                      active ? 'text-accent' : 'text-muted'
-                    }`}
+                  className={`focus-ring flex h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] text-[11px] font-semibold tracking-[0.01em] transition duration-100 active:scale-95 ${
+                    active ? 'bg-accent/[0.13] text-accent' : 'text-muted'
+                  }`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`absolute inset-x-6 top-0 h-0.5 rounded-full bg-accent
-                      transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-0'}`}
-                  />
-                  <Icon className="h-5 w-5" />
+                  <Icon className="h-[22px] w-[22px]" />
                   {label}
                 </Link>
               </li>

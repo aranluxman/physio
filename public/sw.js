@@ -1,4 +1,4 @@
-/* Physio Tracker service worker — push notifications only.
+/* My First Physio service worker — push notifications only.
    Deliberately does no caching: the app is a static export served from a CDN,
    and a stale cache would be worse than a network round trip. */
 
@@ -10,10 +10,10 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch {
-    payload = { title: 'Physio Tracker', body: event.data ? event.data.text() : '' };
+    payload = { title: 'My First Physio', body: event.data ? event.data.text() : '' };
   }
 
-  const title = payload.title || 'Physio Tracker';
+  const title = payload.title || 'My First Physio';
   const options = {
     body: payload.body || '',
     icon: '/icon-192.png',

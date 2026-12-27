@@ -32,7 +32,7 @@ const LEVEL_CLASS: Record<number, string> = {
 };
 
 const LEVEL_LABEL: Record<number, string> = {
-  0: 'Rest day — nothing scheduled',
+  0: 'Rest day, nothing scheduled',
   1: 'Nothing logged',
   2: 'Some sessions',
   3: 'Most sessions',
@@ -108,7 +108,7 @@ export function Heatmap({ days, today }: Props) {
             <span
               key={`m${col}`}
               aria-hidden="true"
-              className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-faint"
+              className="mb-0.5 text-[12px] text-muted"
             >
               {m?.label ?? ''}
             </span>
@@ -142,11 +142,11 @@ export function Heatmap({ days, today }: Props) {
               </span>
             </>
           ) : (
-            <span className="text-faint">Hover or tab through a day for detail</span>
+            <span className="text-muted">Tap a day to see it</span>
           )}
         </p>
 
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-faint">
+        <div className="flex items-center gap-1.5 text-[13px] text-muted">
           <span>Less</span>
           {[1, 2, 3, 4].map((level) => (
             <span
@@ -179,7 +179,7 @@ function FragmentRow({
     <>
       <span
         aria-hidden="true"
-        className="flex items-center text-[10px] font-medium leading-none text-faint"
+        className="flex items-center text-[12px] leading-none text-muted"
       >
         {/* Only every other row is labelled, or the column reads as noise. */}
         {row % 2 === 0 ? initial : ''}

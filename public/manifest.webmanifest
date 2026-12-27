@@ -1,11 +1,11 @@
 {
-  "name": "Physio Tracker",
-  "short_name": "Physio",
-  "description": "Daily hip rehab checklist, schedule and pain log.",
+  "name": "My First Physio",
+  "short_name": "My Physio",
+  "description": "Turn your physio's exercise sheet into a daily checklist, get reminded, and send them your progress.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#246865",
+  "background_color": "#f5f7f7",
+  "theme_color": "#146b64",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -25,5 +25,6 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "/"
 }

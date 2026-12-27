@@ -39,3 +39,18 @@ export function getSupabase(): SupabaseClient {
   }
   return client;
 }
+
+/**
+ * Is "Continue with Google" switched on for this project? The button only
+ * shows when it is, because tapping it otherwise lands on a page of raw JSON.
+ */
+export async function isGoogleEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_ANON_KEY },
+    });
+    return res.ok && (await res.json())?.external?.google === true;
+  } catch {
+    return false;
+  }
+}
