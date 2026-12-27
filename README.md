@@ -1,289 +1,142 @@
-# Physio Tracker
+# My First Physio
 
-A private, mobile-first web app for tracking a hip-impingement rehab regimen: what's
-due today, what's been logged, pain levels, and how long until the next physio
-appointment.
+Turn the exercise sheet from your physio into a daily checklist, get reminded, and send
+your physio your progress. Works on phones and laptops.
 
-- **Frontend** — Next.js 14 (App Router, TypeScript), Tailwind CSS, exported as a
-  fully static site (`output: 'export'`).
-- **Backend** — Supabase (PostgreSQL + Auth) with row level security, queried directly
-  from the browser with the anon key.
-- **Hosting** — Cloudflare Pages, deployed automatically by GitHub Actions on every
-  push to `main`.
+- **App**: Next.js 14 (TypeScript, Tailwind), exported as a static site.
+- **Backend**: Supabase (Postgres, sign-in, two Edge Functions). Row level security keeps
+  every person's data private to them.
+- **AI**: OpenAI, called only from an Edge Function.
+- **Hosting**: Cloudflare Pages, which builds `main`. **Merging to `main` puts it live.**
 
----
+## What is in it
 
-## What it does
-
-**Today (`/`)** — the daily checklist. Each exercise is resolved against its own
-frequency rule and lands in one of four states:
-
-| State | Meaning |
+| Page | What it does |
 | --- | --- |
-| **Due** | Owed today, not yet logged. |
-| **Done** | Every session scheduled for today is logged. |
-| **Optional** | Weekly minimum already met — an extra session is welcome, not required. |
-| **Rest** | Not scheduled today (e.g. the day after a Dead Bug session). |
+| Sign in | Email link, a code from the same email, Google, or a password |
+| Onboarding | About you, what's injured, goals, the point of it all, your physio, first routine |
+| **Today** `/` | What is due, tick it off, log pain and how it felt, hide something for today |
+| **Workouts** `/workouts/` | Upload a routine from a photo, add by hand, edit, pause, delete, set days and reminders |
+| **History** `/history/` | Streaks, pain chart, PDF report for your physio, export and import |
+| **Coach** `/coach/` | AI chat that logs what your physio said, plus your physio notes |
+| Settings `/profile/` | Change answers, reminders, AI on or off, sign out, delete my data |
+| Privacy `/privacy/` | What is kept and who sees it. Opens without signing in |
 
-A 3x/day exercise renders three separate tick boxes, so each session of the day is
-logged independently. The progress bar counts *sessions*, not exercises, so ticking one
-of three 90:90 sets moves it by the right amount. Optional and rest-day exercises still
-show a tick box — an extra session is never blocked — but they don't inflate the
-denominator.
+### How schedules work
 
-Below the checklist: the next appointment with a live day/hour/minute countdown, and
-the therapist notes. Both are editable in the app: tap the pencil on the appointment to
-change its date, time or location (or "Set next appointment" once one has passed), and
-use "Add note" or a note's pencil to add, edit, pin or delete therapist notes.
+| How often | Rule |
+| --- | --- |
+| Every day | Due daily, once or several times |
+| Certain days | Due only on those weekdays |
+| Times a week | Counts full days, Monday to Sunday. Optional once the minimum is met |
+| Every few days | Due when that many days have passed since the last one |
+| When I need it | Never due, always there to log |
 
-**Schedule (`/schedule`)** — the whole prescribed regimen, grouped by frequency
-(daily/multi-daily, every 2 days, 2–3x per week) with dosage and technique cues.
+Hiding a routine for today, or pausing it, never breaks a streak. Deleting one keeps its
+history until you delete it for good. All dates use the phone's own time zone.
 
-**History (`/history`)** — a 28-day completion grid plus the most recent pain-level and
-note entries.
+## Put it live
 
-### The scheduling rules
+**Do these in order.** The new app needs the new database tables, so merging first breaks
+the live site.
 
-| Frequency | Rule | Used by |
-| --- | --- | --- |
-| `daily` | Due every day, one session. | The three warm-ups, Hip CAR, 90:90 rotations |
-| `times_per_day` | Due every day, N sessions. | Not used right now |
-| `every_n_days` | Due when N days have passed since the last logged session; **Rest** otherwise. Never logged ⇒ due now. Flagged *overdue* once it slips past. | Not used right now |
-| `as_needed` | Never owed and never overdue — always available to log, and excluded from the daily target. | Not used right now |
-| `times_per_week` | Counts sessions in the current Mon–Sun week. Below the minimum ⇒ **Due**; between min and max ⇒ **Optional**; at max ⇒ **Rest** until Monday. Flagged *don't skip* when the sessions still owed match the days left in the week. | Single Leg RDL |
+### 1. Database
 
-All calendar maths runs in **your local timezone** (dates are derived from the browser
-clock, not UTC), so a 10pm session is logged against today, not tomorrow.
+Supabase dashboard, **SQL Editor**. For a new project, run
+[`supabase/schema.sql`](supabase/schema.sql) first. Then, for every project, run
+[`supabase/migrations/20261227000000_my_first_physio.sql`](supabase/migrations/20261227000000_my_first_physio.sql).
+Both are safe to run twice, and existing data stays.
 
-### The seeded regimen
+If the project is only for this app, also run this, so "Delete my data" removes the sign-in too:
 
-| Exercise | Category | Dosage | Schedule |
-| --- | --- | --- | --- |
-| Jumping | Warm-up | 30s (drive from the hips, squeeze glutes) | Daily |
-| Butt Kicks | Warm-up | 30s | Daily |
-| Elevated Cycling | Warm-up | 30s | Daily |
-| Hip CAR | Hip Mobility | 3 sets × 8 reps | Daily |
-| Hip 90:90 Rotations | Hip Mobility | 10 reps | Daily |
-| Single Leg RDL | Hip Strength | 4 sets × 8 reps, 10 lbs | 2x per week |
-
-Updated December 2026: a daily warm-up added and the program trimmed to these six, based on Roland Sanares' discharge summary of 6 October 2026. Discharged to independent maintenance; return within 3 months (by January 2027) needs no new assessment.
-
-
----
-
-## Reminders
-
-Two push notifications, both opt-in from the Profile page and both per-device:
-
-- **Daily**, 19:00 local, only when the day still owes sessions and nothing has
-  been logged. Silent once the day is done.
-- **Weekly**, Friday 18:00 local, naming any 2x/week exercise still short for
-  the Mon–Sun week — while the weekend is still there to fix it.
-
-One `pg_cron` job runs hourly and each subscription stores its own timezone, so
-a single schedule serves any zone. The VAPID private key is generated inside the
-Edge Function and never leaves the server.
-
-## Setup
-
-### Step 1 — Create the Supabase project and run the schema
-
-1. Go to [supabase.com/dashboard](https://supabase.com/dashboard) → **New project**.
-   Pick a region close to you and save the database password somewhere safe.
-2. Open **SQL Editor** → **New query**.
-3. Paste the entire contents of [`supabase/schema.sql`](supabase/schema.sql) and click
-   **Run**.
-
-That one file creates everything: the `physio_exercises`, `physio_logs`,
-`physio_appointments` and `physio_therapist_notes` tables, the RLS policies, and the
-seed function that loads your regimen. It is idempotent — re-running it is safe.
-
-Every object is prefixed `physio_` so the app can share a Supabase project with your
-other apps without colliding on generic names like `logs` or `appointments`.
-
-**On first sign-in the dashboard shows a "Load my regimen" button** — tap it once and
-the six exercises and the therapist notes appear (add the appointment from the Today page). That calls
-`physio_seed_my_regimen()` over RPC.
-
-### Two things that will bite you if you skip them
-
-- **The SQL Editor runs the whole file as one transaction.** If any statement fails,
-  everything rolls back and you are left with *no* tables — which then shows up as
-  `Could not find the function public.physio_seed_my_regimen in the schema cache` when
-  you tap the button. Read the Editor's output before assuming it worked.
-- **Section 9 (auto-seed on signup) is commented out on purpose.** It needs a trigger
-  on `auth.users`, which the SQL Editor role does not own on current Supabase projects
-  — that alone would roll back the whole file. Worse, on a shared project the
-  conventional names (`on_auth_user_created` / `public.handle_new_user()`) are very
-  likely already taken by another app's profile hook, and `create or replace` would
-  silently replace it. Only uncomment it on a project dedicated to this app.
-
-### Step 2 — Configure Auth
-
-In **Authentication → Providers**, make sure **Email** is enabled.
-
-Since this is a personal app, turn off public signups once your account exists:
-**Authentication → Sign In / Providers → Allow new users to sign up → off**.
-
-In **Authentication → URL Configuration**, add your site to **Redirect URLs** so magic
-links come back to the right place:
-
-```
-http://localhost:3000/**
-https://<your-project>.pages.dev/**
+```sql
+insert into public.physio_server_config (key, value) values ('dedicated_project', 'true')
+on conflict (key) do update set value = excluded.value;
 ```
 
-### Step 3 — Point the app at your project
+### 2. Edge Functions
 
-The project URL and anon key are set in [`src/lib/supabase.ts`](src/lib/supabase.ts)
-(`SUPABASE_URL` and `SUPABASE_ANON_KEY`), not in environment variables. Both are public
-by design: they ship in every browser bundle, and row level security is what protects
-the data. Keeping them in the repo means a build can never pick up a stale key from the
-host. (This app broke once with "Unregistered API key" because the Cloudflare build
-variable still held a publishable key that had been deleted in Supabase.)
+Deploy both with JWT verification off. They check who is calling themselves.
 
-To use a different project, copy its URL and **anon** (or publishable) key from
-**Project Settings → API Keys** into that file. **Never** put the `service_role` or
-`secret` key there; those bypass RLS entirely.
+```bash
+npx supabase functions deploy physio-push --no-verify-jwt --project-ref YOUR_PROJECT_REF
+```
 
-### Step 4 — Run it locally
+```bash
+npx supabase functions deploy physio-ai --no-verify-jwt --project-ref YOUR_PROJECT_REF
+```
+
+Then add the secret `OPENAI_API_KEY` under **Edge Functions, Secrets**. `OPENAI_MODEL` is
+optional.
+
+Each person gets 20 AI uses a day, and everyone together gets 500. To change that, set
+`ai_daily_limit` or `ai_global_daily_limit` in `physio_server_config`. Set a monthly spending
+limit in OpenAI as well.
+
+### 3. Reminder job
+
+Reminders need `physio-push` called every 5 minutes. If the job `physio-daily-reminder`
+already exists (it ran hourly), change its timing:
+
+```sql
+select cron.alter_job(jobid, schedule := '*/5 * * * *')
+from cron.job where jobname = 'physio-daily-reminder';
+```
+
+On a new project, turn on the `pg_cron` and `pg_net` extensions, then:
+
+```sql
+insert into public.physio_server_config (key, value)
+values ('reminder_secret', encode(gen_random_bytes(32), 'hex')) on conflict (key) do nothing;
+
+select cron.schedule('physio-daily-reminder', '*/5 * * * *', $$
+  select net.http_post(
+    url := 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/physio-push',
+    headers := jsonb_build_object('content-type', 'application/json', 'x-reminder-secret',
+      (select value from public.physio_server_config where key = 'reminder_secret')),
+    body := '{"action":"remind"}'::jsonb);
+$$);
+```
+
+### 4. Sign-in
+
+In Supabase, **Authentication**:
+
+1. **URL Configuration**: set the Site URL and add your live address to Redirect URLs.
+2. **Email templates**: add `Your code: {{ .Token }}` to both *Magic link* and *Confirm
+   signup*. On an iPhone the link opens Safari, not the installed app, so people need the code.
+3. **SMTP**: connect a real email sender. The built-in one only sends a few emails an hour.
+4. **Google**: create an OAuth client in Google Cloud and paste its ID and secret under
+   Providers, Google. The button appears by itself once this is on.
+5. Make sure new sign-ups are allowed.
+
+### 5. App
+
+The project URL and anon key are in [`src/lib/supabase.ts`](src/lib/supabase.ts). Both are
+public by design. **Never** put the `service_role` or `secret` key there. For a contact
+address on the privacy page, set `NEXT_PUBLIC_CONTACT_EMAIL` in Cloudflare Pages. Then merge
+to `main`.
+
+## Sharing a Supabase project with other apps
+
+Everything here starts with `physio_`, so names don't clash. But everyone who signs up gets a
+login on the whole project, and the public key in this site works for all of it. Check that no
+other app's tables or storage buckets are open to `anon` or `authenticated` before you open
+sign-ups. A separate project avoids the problem.
+
+## Work on it
 
 ```bash
 npm install
-npm run dev                    # http://localhost:3000
 ```
-
-Sign up with your email on first load. The trigger from step 1 seeds the regimen, so
-the checklist is populated the moment you land on the dashboard.
-
-Other useful commands:
 
 ```bash
-npm run typecheck   # tsc --noEmit
-npm test            # 36 assertions against the scheduling rules
-npm run build       # static export into ./out
-npm run preview     # build, then serve ./out through wrangler locally
+npm run dev
 ```
 
-### Step 5 — Get your Cloudflare credentials
-
-You do **not** need to create the Pages project by hand — the workflow creates it on
-the first run. You only need two values.
-
-**Account ID** — Cloudflare dashboard → **Compute (Workers & Pages)**; the Account ID
-is in the right-hand sidebar. It is also the long hex string in your dashboard URL.
-
-**API token** — profile menu → **My Profile → API Tokens → Create Token**, scroll to
-the bottom and choose **Custom token**:
-
-- Permissions: `Account` → `Cloudflare Pages` → **Edit**
-- Account Resources: include your account
-
-Create it and copy it — Cloudflare shows it exactly once.
-
-> Do **not** connect the Pages project to GitHub through Cloudflare's own Git
-> integration. That runs a second, competing build on every push.
-
-### Step 6 — Add the GitHub repository secrets
-
-Only needed if you deploy from GitHub Actions rather than Cloudflare's Git integration.
-In GitHub: **Settings → Secrets and variables → Actions → New repository secret**:
-
-| Secret | Value |
+| Command | What it checks |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | The token from step 5 |
-| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID |
-
-The Supabase values are no longer secrets or build variables (see step 3), so any
-`NEXT_PUBLIC_SUPABASE_*` variables left on Cloudflare or GitHub are ignored and can be
-deleted.
-
-### Step 7 — Push to `main` and watch it deploy
-
-```bash
-git add .
-git commit -m "Set up physio tracker"
-git push -u origin main
-```
-
-That push triggers [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml),
-which typechecks, runs the tests, builds the static export, and uploads `./out` to
-Cloudflare Pages. Follow it in the repo's **Actions** tab; when it goes green the site
-is live at `https://<project-name>.pages.dev`.
-
-Every later push to `main` — direct or via a merged pull request — redeploys the same
-way. Pull requests run [`ci.yml`](.github/workflows/ci.yml) instead, which typechecks,
-tests and builds but does not deploy.
-
-Add the site to your phone's home screen (Share → Add to Home Screen) and it opens
-full-screen like a native app.
-
----
-
-## Project layout
-
-```
-src/
-  app/
-    layout.tsx           Root layout: auth provider + app shell
-    page.tsx             Today — the daily checklist
-    schedule/page.tsx    Full regimen grouped by frequency
-    history/page.tsx     28-day completion grid and pain log
-    globals.css          Tailwind entry + shared component classes
-  components/
-    AppShell.tsx         Env check -> auth gate -> chrome
-    LoginForm.tsx        Password / signup / magic-link
-    NavBar.tsx           Header + mobile tab bar
-    ExerciseCard.tsx     One exercise: tick boxes, pain picker, notes
-    SessionToggle.tsx    A single session tick box
-    ProgressBar.tsx      Daily session progress
-    NotesPanel.tsx       Therapist notes
-    EmptyRegimen.tsx     "Load my regimen" fallback
-  hooks/
-    useAuth.tsx          Supabase session context
-    usePhysio.ts         Fetching, optimistic logging, midnight rollover
-  lib/
-    schedule.ts          The scheduling engine (pure functions)
-    date.ts              Local-timezone date maths
-    supabase.ts          Lazily-created browser client
-    types.ts             Shared types, mirroring the SQL schema
-supabase/
-  schema.sql             Everything: physio_* tables, RLS, seed function
-  tests/                 psql scripts that verify seeding and RLS isolation
-tests/
-  schedule.test.js       Assertions covering every frequency rule
-.github/workflows/
-  ci.yml                 Typecheck, test and build. Deployment itself is
-                         handled by Cloudflare Pages' Git integration.
-```
-
-## Testing
-
-`npm test` compiles the scheduling engine and runs 36 assertions over it — every
-frequency type, week boundaries, overdue detection, partial sessions, ordering and
-progress maths.
-
-The SQL in `supabase/tests/` verifies the schema against a local Postgres with a
-Supabase-shaped stub: that both users get seeded, that re-seeding doesn't duplicate,
-that the appointment lands on 5:30 PM Toronto time, that a user can't read or write
-another user's rows, that duplicate session ticks are rejected, and that `anon` sees
-nothing. Run them against a local Postgres 16:
-
-```bash
-psql -f supabase/tests/00_supabase_stub.sql
-psql -f supabase/schema.sql
-psql -f supabase/tests/01_seed_and_rls_test.sql
-```
-
-## Changing the regimen
-
-Exercises live in the database, not in the code, so the fastest edit is in the Supabase
-table editor (`physio_exercises`) — change `target_sets`, `sessions_per_day`, `interval_days`, or flip
-`is_active` to `false` to retire an exercise without losing its history. The dashboard
-picks up the change on the next load.
-
-To change what a *fresh* account gets seeded with, edit
-`public.physio_seed_default_regimen()` in `supabase/schema.sql` and re-run the file.
-
-To move the appointment, update the row in `physio_appointments` (or add a new one — the app
-shows the next future appointment).
+| `npm run typecheck` | Types |
+| `npm test` | Schedules, streaks, reminders, import and export, AI rules, PDF report, colour contrast |
+| `npm run test:db` | The schema, migration and privacy rules, in a throwaway Postgres (needs Postgres 15+) |
+| `npm run build` | The static site, into `out/` |

@@ -1,6 +1,6 @@
 'use client';
 
-import { BalanceIcon, CoreIcon, MobilityIcon, StrengthIcon, StretchIcon } from './icons';
+import { ActivityIcon, BalanceIcon, CoreIcon, MobilityIcon, StrengthIcon, StretchIcon } from './icons';
 
 type Tone = 'accent' | 'info' | 'ok' | 'warn';
 
@@ -18,6 +18,8 @@ function styleFor(category: string): CategoryStyle {
   if (c.includes('stretch')) return { Icon: StretchIcon, tone: 'info' };
   if (c.includes('balance') || c.includes('stability')) return { Icon: BalanceIcon, tone: 'info' };
   if (c.includes('core')) return { Icon: CoreIcon, tone: 'warn' };
+  if (c.includes('activity') || c.includes('warm') || c.includes('cardio'))
+    return { Icon: ActivityIcon, tone: 'warn' };
   if (c.includes('strength')) return { Icon: StrengthIcon, tone: 'ok' };
   return { Icon: MobilityIcon, tone: 'accent' };
 }

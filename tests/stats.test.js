@@ -1,4 +1,4 @@
-const { profileStats, currentStreak, longestStreak } = require('../.test-build/stats');
+const { profileStats, currentStreak, longestStreak } = require('../.test-build/src/lib/stats');
 
 let pass = 0, fail = 0;
 function eq(actual, expected, label) {

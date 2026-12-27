@@ -11,14 +11,20 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import { unsubscribeThisDevice } from '@/lib/push';
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   loading: boolean;
   signInWithPassword: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
-  signInWithMagicLink: (email: string) => Promise<void>;
+  /** Email a sign-in link and code. Creates the account the first time. */
+  sendSignInEmail: (email: string) => Promise<void>;
+  /** Finish signing in with the code from that email. */
+  verifyCode: (email: string, code: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  /** Why the link that brought them here did not work, if it did not. */
+  linkError: string | null;
   signOut: () => Promise<void>;
   /** Save profile fields onto the Supabase user's metadata. */
   updateProfile: (patch: Record<string, unknown>) => Promise<void>;
@@ -31,8 +37,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   useEffect(() => {
+    // A dead link comes back as #error=…&error_code=otp_expired.
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const query = new URLSearchParams(window.location.search);
+    if (hash.get('error') || query.get('error')) {
+      const code = hash.get('error_code') ?? query.get('error_code');
+      setLinkError(
+        code === 'otp_expired'
+          ? 'That link has expired or was already used. Get a new one below.'
+          : 'That sign-in did not go through. Try again below.',
+      );
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     if (!isSupabaseConfigured) {
       setLoading(false);
       return;
@@ -62,19 +81,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    const { data, error } = await getSupabase().auth.signUp({ email, password });
-    if (error) throw error;
-    // With "Confirm email" on, Supabase returns a user but no session.
-    return { needsConfirmation: !data.session };
-  }, []);
-
-  const signInWithMagicLink = useCallback(async (email: string) => {
+  const sendSignInEmail = useCallback(async (email: string) => {
     const { error } = await getSupabase().auth.signInWithOtp({
       email,
-      options: {
-        emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-      },
+      options: { emailRedirectTo: window.location.origin },
+    });
+    if (error) throw error;
+  }, []);
+
+  const verifyCode = useCallback(async (email: string, token: string) => {
+    const { error } = await getSupabase().auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    const { error } = await getSupabase().auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin },
     });
     if (error) throw error;
   }, []);
@@ -95,7 +118,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    const { error } = await getSupabase().auth.signOut();
+    // Stop this device getting the last person's reminders.
+    await unsubscribeThisDevice().catch(() => {});
+    // 'local' signs out here only, not on their other devices.
+    const { error } = await getSupabase().auth.signOut({ scope: 'local' });
     if (error) throw error;
     setSession(null);
   }, []);
@@ -106,8 +132,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       loading,
       signInWithPassword,
-      signUp,
-      signInWithMagicLink,
+      sendSignInEmail,
+      verifyCode,
+      signInWithGoogle,
+      linkError,
       signOut,
       updateProfile,
       updatePassword,
@@ -116,8 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       loading,
       signInWithPassword,
-      signUp,
-      signInWithMagicLink,
+      sendSignInEmail,
+      verifyCode,
+      signInWithGoogle,
+      linkError,
       signOut,
       updateProfile,
       updatePassword,

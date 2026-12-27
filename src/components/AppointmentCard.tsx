@@ -34,7 +34,7 @@ export function AppointmentCard({ appointment, onSave, onDelete }: Props) {
   if (editing) {
     return (
       <section className="card p-5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">
+        <h2 className="section-title">
           {editable ? 'Edit appointment' : 'Next appointment'}
         </h2>
         <AppointmentForm
@@ -57,84 +57,53 @@ export function AppointmentCard({ appointment, onSave, onDelete }: Props) {
     );
   }
 
-  if (!appointment) {
+  if (!appointment || isPast) {
     return (
-      <section className="card p-5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">
-          Next appointment
-        </h2>
-        <p className="mt-2 text-sm text-muted">No appointment scheduled.</p>
-        <button type="button" className="btn-primary mt-4" onClick={() => setEditing(true)}>
-          <CalendarIcon className="h-4 w-4" />
-          Add appointment
+      <section className="card flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 pl-5">
+        <div>
+          <h2 className="section-title">Next appointment</h2>
+          <p className="text-[14px] text-muted">
+            {appointment
+              ? `Last one was ${formatDateTime(appointment.scheduled_at, appointment.timezone)}.`
+              : 'Not booked yet.'}
+          </p>
+        </div>
+        <button type="button" className="btn-secondary" onClick={() => setEditing(true)}>
+          <CalendarIcon className="h-[18px] w-[18px]" />
+          Add it
         </button>
       </section>
     );
   }
 
-  const soon = countdown ? !isPast && countdown.days <= 7 : false;
-
   return (
-    <section
-      className={`card overflow-hidden ${soon ? 'border-accent/40 ring-1 ring-accent/20' : ''}`}
-    >
-      <div className="flex items-start justify-between gap-3 bg-accent px-5 py-3.5 text-accent-fg dark:bg-accent-soft dark:text-accent-soft-fg">
-        <div>
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-accent-fg/75 dark:text-accent-soft-fg/75">
-            {isPast ? 'Last appointment' : 'Next appointment'}
-          </h2>
-          <p className="mt-1 text-lg font-semibold">{appointment.title}</p>
-        </div>
-        {!isPast && (
-          <button
-            type="button"
-            className="-mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
-            onClick={() => setEditing(true)}
-            aria-label="Edit appointment"
-          >
-            <PencilIcon className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      <div className="px-5 py-4">
-        <p className="text-base font-semibold text-ink">
+    <section className="card flex items-start justify-between gap-3 p-5 pr-3">
+      <div className="min-w-0">
+        <h2 className="section-title">
+          {countdown ? `Next appointment ${inWords(countdown)}` : 'Next appointment'}
+        </h2>
+        <p className="mt-1 text-[15px] text-ink">
           {formatDateTime(appointment.scheduled_at, appointment.timezone)}
         </p>
-        {appointment.location && (
-          <p className="mt-1 text-sm text-muted">{appointment.location}</p>
-        )}
-
-        {countdown && (
-          <div className="mt-4">
-            {isPast ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm font-medium text-muted">
-                  This appointment has passed. Book the next one?
-                </p>
-                <button type="button" className="btn-primary" onClick={() => setEditing(true)}>
-                  <CalendarIcon className="h-4 w-4" />
-                  Set next appointment
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <CountUnit value={countdown.days} label={countdown.days === 1 ? 'day' : 'days'} />
-                <CountUnit value={countdown.hours} label="hrs" />
-                <CountUnit value={countdown.minutes} label="min" />
-              </div>
-            )}
-          </div>
-        )}
-
-        {appointment.notes && (
-          <p className="mt-4 border-t border-line pt-3.5 text-sm text-muted">
-            {appointment.notes}
-          </p>
-        )}
+        {appointment.location && <p className="text-[15px] text-muted">{appointment.location}</p>}
+        {appointment.notes && <p className="mt-2 text-[15px] text-muted">{appointment.notes}</p>}
       </div>
+      <button
+        type="button"
+        className="btn-ghost -mt-2 !w-11 shrink-0 !px-0"
+        onClick={() => setEditing(true)}
+        aria-label="Edit appointment"
+      >
+        <PencilIcon className="h-[18px] w-[18px]" />
+      </button>
     </section>
   );
+}
+
+function inWords({ days, hours, minutes }: { days: number; hours: number; minutes: number }) {
+  if (days > 0) return `in ${days} ${days === 1 ? 'day' : 'days'}`;
+  if (hours > 0) return `in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  return `in ${minutes} min`;
 }
 
 function AppointmentForm({
@@ -184,7 +153,7 @@ function AppointmentForm({
   return (
     <form onSubmit={submit} className="mt-3.5 space-y-3">
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-ink">Date and time</span>
+        <span className="mb-1.5 block text-[15px] font-medium text-ink">Date and time</span>
         <input
           type="datetime-local"
           className="input"
@@ -195,8 +164,8 @@ function AppointmentForm({
         />
       </label>
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-ink">
-          Location <span className="font-normal text-faint">(optional)</span>
+        <span className="mb-1.5 block text-[15px] font-medium text-ink">
+          Location <span className="font-normal text-muted">(optional)</span>
         </span>
         <input
           type="text"
@@ -232,14 +201,5 @@ function AppointmentForm({
         )}
       </div>
     </form>
-  );
-}
-
-function CountUnit({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="flex-1 rounded-xl bg-panel px-3 py-2.5 text-center">
-      <div className="text-2xl font-bold tabular-nums text-ink">{value}</div>
-      <div className="text-[11px] font-medium uppercase tracking-wider text-faint">{label}</div>
-    </div>
   );
 }

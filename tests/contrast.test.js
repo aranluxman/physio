@@ -5,7 +5,7 @@ const ratio = (a,b) => { const l1=L(a), l2=L(b); const [hi,lo]=l1>l2?[l1,l2]:[l2
 
 const light = {
   bg:'#f5f7f7', surface:'#ffffff', surface2:'#eef2f2', border:'#dde5e4',
-  text:'#0d1b1a', muted:'#5b6b6a', faint:'#7c8a89',
+  text:'#0d1b1a', muted:'#4c5c5b', faint:'#627170',
   accent:'#146b64', accentFg:'#ffffff', accentSoft:'#e0f0ee', accentSoftFg:'#0f5751',
   ok:'#0f7a52', okSoft:'#dcf3e8', okSoftFg:'#0b5c3e',
   warn:'#8a5a00', warnSoft:'#fcefd6', warnSoftFg:'#7a4f00',
@@ -22,7 +22,7 @@ const dark = {
   info:'#63b8e0', infoSoft:'#122b38', infoSoftFg:'#93cfee',
 };
 
-const AA_TEXT = 4.5, AA_LARGE = 3.0, AA_UI = 3.0;
+const AA_TEXT = 4.5, AA_UI = 3.0;
 let fails = 0;
 function check(theme, name, fg, bg, min, label) {
   const r = ratio(theme[fg], theme[bg]);
@@ -37,7 +37,11 @@ for (const [tname, t] of [['LIGHT', light], ['DARK', dark]]) {
   check(t,'','text','surface2', AA_TEXT, 'body text on subtle panel');
   check(t,'','muted','surface', AA_TEXT, 'muted text on card');
   check(t,'','muted','bg', AA_TEXT, 'muted text on page bg');
-  check(t,'','faint','surface', AA_LARGE, 'faint label on card (large/secondary)');
+  check(t,'','faint','surface', AA_TEXT, 'faint label on card');
+  check(t,'','faint','bg', AA_TEXT, 'faint label on page bg');
+  check(t,'','muted','surface2', AA_TEXT, 'muted text on subtle panel');
+  check(t,'','faint','surface2', AA_TEXT, 'faint label on subtle panel');
+  check(t,'','danger','surface', AA_TEXT, 'danger text on card');
   check(t,'','accent','surface', AA_TEXT, 'accent link text on card');
   check(t,'','accent','bg', AA_TEXT, 'accent link text on page bg');
   check(t,'','accentFg','accent', AA_TEXT, 'button label on accent fill');
@@ -78,6 +82,21 @@ for (const [name, fg, bg] of [
   const ok = worst >= AA_TEXT;
   if (!ok) fails++;
   console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${worst.toFixed(2)}  (min ${AA_TEXT})  ${name} avatar, worst hue ${worstHue}`);
+}
+
+// --- Glass: labels must stay readable whatever scrolls underneath ---------
+// Checked over the most tinted surface the app scrolls beneath it.
+console.log('\n=== GLASS (tab bar labels over any content) ===');
+const over = (top, a, under) => hex(top).map((c, i) => c * a + hex(under)[i] * (1 - a));
+for (const [name, tint, alpha, under, label] of [
+  ['light', '#ffffff', 0.68, light.accentSoft, light.muted],
+  ['light', '#ffffff', 0.68, light.accentSoft, light.accent],
+  ['dark', '#1a2625', 0.66, dark.accentSoft, dark.muted],
+  ['dark', '#1a2625', 0.66, dark.accentSoft, dark.accent],
+]) {
+  const r = ratioRgb(hex(label), over(tint, alpha, under));
+  if (r < AA_TEXT) fails++;
+  console.log(`  ${r >= AA_TEXT ? 'PASS' : 'FAIL'}  ${r.toFixed(2)}  (min ${AA_TEXT})  ${name} tab label ${label}`);
 }
 
 console.log(`\n${fails} failing pair(s)`);

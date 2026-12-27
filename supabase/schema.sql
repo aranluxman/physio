@@ -1,6 +1,7 @@
 -- ============================================================================
---  Physio Tracker — complete Supabase schema
---  Run this whole file once in: Supabase Dashboard -> SQL Editor -> New query
+--  My First Physio — base Supabase schema
+--  Run this whole file once in: Supabase Dashboard -> SQL Editor -> New query,
+--  then run every file in supabase/migrations/ in order.
 --  It is idempotent: re-running it is safe.
 --
 --  The SQL Editor runs the whole file as one transaction, so a single failing
@@ -78,9 +79,7 @@ create table if not exists public.physio_exercises (
     or (frequency = 'every_n_days'   and interval_days is not null)
     or (frequency = 'times_per_week' and weekly_target_min is not null)
     or (frequency = 'as_needed'      and sessions_per_day >= 1)
-  ),
-  -- one row per exercise name per user
-  constraint physio_exercises_user_name_uk unique (user_id, name)
+  )
 );
 
 create index if not exists physio_exercises_user_active_idx
@@ -252,175 +251,15 @@ grant select, insert, update, delete on
 to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 8. Seed function — loads the prescribed regimen for one user
---     SECURITY DEFINER so it can run from the client via rpc('seed_my_regimen')
---     and from the auth.users signup trigger. It only ever writes rows owned by
---     the uuid it is given, and it never overwrites data that already exists.
--- ---------------------------------------------------------------------------
-create or replace function public.physio_seed_default_regimen(p_user_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  -- ---- Exercises -----------------------------------------------------------
-  insert into public.physio_exercises
-    (user_id, name, category, description, frequency, sessions_per_day,
-     interval_days, weekly_target_min, weekly_target_max,
-     target_sets, target_reps, hold_seconds, load_lbs, display_order)
-  values
-    -- Warm-up, 30 seconds each, daily (added Dec 2026).
-    (p_user_id, 'Jumping', 'Warm-up',
-     'Drive the jump from your hips, not just your calves. Squeeze your glutes as you push off.',
-     'daily', 1, null, null, null, 1, null, 30, null, 1),
-
-    (p_user_id, 'Butt Kicks', 'Warm-up',
-     'Light jog in place, heels up toward your glutes.',
-     'daily', 1, null, null, null, 1, null, 30, null, 2),
-
-    (p_user_id, 'Elevated Cycling', 'Warm-up',
-     'Lying on your back with hips raised, pedal your legs in the air like riding a bike.',
-     'daily', 1, null, null, null, 1, null, 30, null, 3),
-
-    (p_user_id, 'Hip CAR', 'Hip Mobility',
-     'Both directions, full circle. Daily, especially before and after track sessions.',
-     'daily', 1, null, null, null, 3, 8, null, null, 10),
-
-    (p_user_id, 'Hip 90:90 Rotations', 'Hip Mobility',
-     'Seated 90/90, rotating both knees under control. Daily, especially before and after track sessions.',
-     'daily', 1, null, null, null, 1, 10, null, null, 20),
-
-    (p_user_id, 'Single Leg RDL', 'Hip Strength',
-     'With 10 lb, both sides. Progress weight in 5 lb increments once stable and non-fatigued.',
-     'times_per_week', 1, null, 2, 2, 4, 8, null, 10.0, 50)
-  on conflict (user_id, name) do nothing;
-
-  -- No appointment is seeded. Roland's 22 Sep summary says a discharge
-  -- session is coming but gives no date, and a clinical date must not be
-  -- invented. Add the real one to physio_appointments when it is known.
-
-  -- ---- Therapist notes -----------------------------------------------------
-  insert into public.physio_therapist_notes (user_id, body, category, is_pinned, display_order)
-  select p_user_id, v.body, v.category, v.is_pinned, v.display_order
-  from (values
-    ('Discharged on 6 Oct — final treatment session. The hip has improved significantly and is ready for independent maintenance.', 'Status', true, 10),
-    ('Squat, lunge and jump loading are all pain-free.', 'Status', true, 20),
-    ('Some hip abductor weakness remains, so keep the strength work at 2x/week to prevent relapse.', 'Focus', true, 30),
-    ('Hip CARs and 90/90 rotations daily, especially before and after track sessions.', 'Technique', false, 40),
-    ('Pain lingering more than a couple of hours after activity, or pain that stops you running, means the volume is too high — reduce load or range.', 'Technique', false, 50),
-    ('You can return within 3 months (by January 2027) without a new assessment if the hip starts bothering you again.', 'Status', false, 60)
-  ) as v(body, category, is_pinned, display_order)
-  where not exists (
-    select 1 from public.physio_therapist_notes n where n.user_id = p_user_id
-  );
-end;
-$$;
-
--- This one takes an arbitrary user id and runs as its owner, so it must never be
--- callable over the API. `revoke ... from public` alone is not enough: Supabase's
--- default privileges grant EXECUTE to anon and authenticated on new functions, and
--- those grants survive a revoke aimed only at PUBLIC.
-revoke all on function public.physio_seed_default_regimen(uuid) from public;
-revoke all on function public.physio_seed_default_regimen(uuid) from anon, authenticated;
-
--- Client-callable wrapper: seeds the *calling* user only.
-create or replace function public.physio_seed_my_regimen()
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if auth.uid() is null then
-    raise exception 'seed_my_regimen() must be called by an authenticated user';
-  end if;
-  perform public.physio_seed_default_regimen(auth.uid());
-end;
-$$;
-
-revoke all on function public.physio_seed_my_regimen() from public, anon;
-grant execute on function public.physio_seed_my_regimen() to authenticated;
-
--- ---------------------------------------------------------------------------
--- 9. OPTIONAL: auto-seed every new signup.
---
---    Leave this commented out unless this Supabase project is dedicated to the
---    physio app. Two reasons:
---
---    a) On a project shared with another app, every signup to that other app
---       would also get a physio regimen created for it.
---    b) A trigger named `on_auth_user_created` calling `public.handle_new_user()`
---       is the naming used by Supabase's own profiles tutorial. If the other app
---       followed it, `create or replace` here would silently replace that app's
---       signup hook and break its profile creation. The names below are
---       suffixed with `_physio` so they can coexist, but (a) still applies.
---
---    You do not need this either way: signing in to an empty account shows a
---    "Load my regimen" button that calls seed_my_regimen().
--- ---------------------------------------------------------------------------
--- create or replace function public.handle_new_user_physio()
--- returns trigger
--- language plpgsql
--- security definer
--- set search_path = public
--- as $$
--- begin
---   perform public.physio_seed_default_regimen(new.id);
---   return new;
--- end;
--- $$;
---
--- drop trigger if exists on_auth_user_created_physio on auth.users;
--- create trigger on_auth_user_created_physio
---   after insert on auth.users
---   for each row execute function public.handle_new_user_physio();
-
--- ---------------------------------------------------------------------------
--- 10. Seed your own account.
---     Safe to run before you have signed up — it just prints a notice and does
---     nothing. Re-run it after signing up, or skip it entirely and tap
---     "Load my regimen" in the app.
---
---     Only ever touches the one account named here, never every user in the
---     project.
--- ---------------------------------------------------------------------------
-do $$
-declare
-  -- vvv change this to the email you sign in with vvv
-  target_email constant text := 'luxman.satchi@gmail.com';
-  target_id    uuid;
-begin
-  select id into target_id from auth.users where email = target_email;
-
-  if target_id is null then
-    raise notice 'No account for % yet. Sign up in the app first, then either re-run this block or tap "Load my regimen".', target_email;
-  else
-    perform public.physio_seed_default_regimen(target_id);
-    raise notice 'Seeded the physio regimen for %.', target_email;
-  end if;
-exception
-  -- Nothing in this block is essential, and the SQL Editor runs the file as a
-  -- single transaction, so any error here would roll back every table above
-  -- it. Two known cases: no SELECT on auth.users, and Postgres refusing to use
-  -- an enum value that was added earlier in this same transaction. Report and
-  -- carry on; the "Load my regimen" button seeds the account either way.
-  when others then
-    raise notice 'Skipped seeding % (%). Use the "Load my regimen" button in the app instead.',
-      target_email, sqlerrm;
-end
-$$;
-
--- ---------------------------------------------------------------------------
--- 11. Tell PostgREST about the new tables and functions straight away, instead
+-- 8. Tell PostgREST about the new tables and functions straight away, instead
 --     of waiting for it to notice. Without this, the app can briefly get
---     "Could not find the function public.physio_seed_my_regimen in the schema cache".
+--     "Could not find the table in the schema cache".
 -- ---------------------------------------------------------------------------
 notify pgrst, 'reload schema';
 
 -- ---------------------------------------------------------------------------
--- 12. Push notifications. One row per device that opted in; the reminder
---     Edge Function reads these. `timezone` lets one hourly cron serve every
+-- 9. Push notifications. One row per device that opted in; the reminder
+--     Edge Function reads these. `timezone` lets one cron job serve every
 --     zone, and the two "last sent" stamps keep the daily and weekly nudges
 --     from firing twice in a local day.
 -- ---------------------------------------------------------------------------

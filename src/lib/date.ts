@@ -31,6 +31,20 @@ export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round(ms / 86_400_000);
 }
 
+/** 1 = Monday … 7 = Sunday. */
+export function isoWeekday(iso: string): number {
+  return ((fromISODate(iso).getDay() + 6) % 7) + 1;
+}
+
+/** "07:30:00" or "07:30" -> "7:30 AM", in the reader's own format. */
+export function formatTime(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 /** Monday of the week containing `iso`. */
 export function startOfWeek(iso: string): string {
   const date = fromISODate(iso);

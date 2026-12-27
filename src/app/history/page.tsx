@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { usePhysio } from '@/hooks/usePhysio';
 import { Heatmap, type HeatmapDay } from '@/components/Heatmap';
 import { StatTile } from '@/components/StatTile';
-import { CategoryIcon } from '@/components/CategoryIcon';
-import { FlameIcon, ChartIcon, CheckIcon } from '@/components/icons';
+import { PainChart, type PainPoint } from '@/components/PainChart';
+import { ReportSheet } from '@/components/ReportSheet';
+import { DataCard } from '@/components/DataCard';
+import { ShareIcon } from '@/components/icons';
 import { addDays, daysBetween, formatShortDate } from '@/lib/date';
 import { dayCompletion } from '@/lib/schedule';
 import { profileStats } from '@/lib/stats';
@@ -13,165 +15,127 @@ import { profileStats } from '@/lib/stats';
 const MAX_WINDOW_DAYS = 84; // twelve weeks reads well as a grid
 const MIN_WINDOW_DAYS = 21; // ...but twelve weeks of blanks reads as broken
 
+const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+
 export default function HistoryPage() {
-  const { exercises, logs, today, loading } = usePhysio();
+  const { exercises, logs, skips, today } = usePhysio();
+  const [reporting, setReporting] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
-  /*
-   * Scale the window to how long there has actually been something to show.
-   * A brand-new account otherwise gets twelve weeks of empty squares, which
-   * looks like a bug rather than a blank slate.
-   */
+  // Scale the window to how long there has been something to show, or a new
+  // account gets twelve weeks of empty squares.
   const windowDays = useMemo(() => {
-    let earliest: string | null = null;
-    for (const log of logs) {
-      if (earliest === null || log.completed_on < earliest) earliest = log.completed_on;
-    }
-    if (earliest === null) return MIN_WINDOW_DAYS;
-    const span = daysBetween(earliest, today) + 7;
-    return Math.max(MIN_WINDOW_DAYS, Math.min(MAX_WINDOW_DAYS, span));
+    const earliest = logs.reduce<string>((min, l) => (l.completed_on < min ? l.completed_on : min), today);
+    return Math.max(MIN_WINDOW_DAYS, Math.min(MAX_WINDOW_DAYS, daysBetween(earliest, today) + 7));
   }, [logs, today]);
+  const from = addDays(today, -(windowDays - 1));
 
-  const days = useMemo<HeatmapDay[]>(
+  const grid = useMemo<HeatmapDay[]>(
     () =>
       Array.from({ length: windowDays }, (_, i) => {
-        const iso = addDays(today, -(windowDays - 1 - i));
-        return { iso, ...dayCompletion(exercises, logs, iso) };
+        const iso = addDays(from, i);
+        return { iso, ...dayCompletion(exercises, logs, iso, skips) };
       }),
-    [exercises, logs, today, windowDays],
+    [exercises, logs, skips, from, windowDays],
   );
+  const stats = useMemo(() => profileStats(exercises, logs, today, skips), [exercises, logs, today, skips]);
 
-  const stats = useMemo(
-    () => profileStats(exercises, logs, today),
-    [exercises, logs, today],
-  );
+  const pain = useMemo<PainPoint[]>(() => {
+    const byDay = new Map<string, number[]>();
+    for (const l of logs) {
+      if (l.pain_level === null || l.completed_on < from) continue;
+      byDay.set(l.completed_on, [...(byDay.get(l.completed_on) ?? []), l.pain_level]);
+    }
+    return Array.from(byDay, ([iso, v]) => ({ iso, value: v.reduce((a, b) => a + b, 0) / v.length })).sort(
+      (a, b) => (a.iso < b.iso ? -1 : 1),
+    );
+  }, [logs, from]);
 
-  const painPoints = useMemo(
-    () =>
-      logs
-        .filter((l) => l.pain_level != null || (l.notes && l.notes.trim() !== ''))
-        .sort((a, b) => (a.completed_on < b.completed_on ? 1 : -1))
-        .slice(0, 15),
+  const notes = useMemo(
+    () => logs.filter((l) => l.notes?.trim()).sort((a, b) => (a.completed_on < b.completed_on ? 1 : -1)),
     [logs],
   );
+  const nameOf = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises]);
 
-  const exerciseFor = (id: string) => exercises.find((e) => e.id === id);
+  const scheduled = grid.filter((d) => d.required > 0 && (d.iso !== today || d.completed >= d.required));
+  const full = scheduled.filter((d) => d.completed >= d.required).length;
 
-  if (loading) {
+  if (logs.length === 0) {
     return (
-      <div className="space-y-4">
-        <div className="h-8 w-32 animate-pulse rounded-lg bg-panel" />
-        <div className="h-64 animate-pulse rounded-2xl bg-panel" />
+      <div className="space-y-6">
+        <h1 className="page-title">History</h1>
+        <p className="text-[15px] leading-relaxed text-muted">
+          Nothing logged yet. Tick something off on Today and your progress shows up here, ready to send to your
+          physio.
+        </p>
+        <DataCard />
       </div>
     );
   }
 
-  const scheduled = days.filter((d) => d.required > 0);
-  const perfect = scheduled.filter((d) => d.completed >= d.required).length;
-  const hasHistory = stats.activeDays > 0;
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">History</h1>
-        <p className="mt-0.5 text-sm text-muted">
-          {hasHistory
-            ? `The last ${windowDays} days — ${perfect} of ${scheduled.length} scheduled ` +
-              `${scheduled.length === 1 ? 'day' : 'days'} fully completed.`
-            : 'Nothing logged yet. Tick a few sessions on Today and this fills in.'}
-        </p>
-      </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">History</h1>
+        <button type="button" className="btn-primary" onClick={() => setReporting(true)}>
+          <ShareIcon className="h-[18px] w-[18px]" />
+          Send to my physio
+        </button>
+      </header>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          tone="accent"
-          label="Current streak"
-          value={`${stats.currentStreak} ${stats.currentStreak === 1 ? 'day' : 'days'}`}
-          icon={<FlameIcon className="h-3.5 w-3.5" />}
-        />
-        <StatTile
-          label="Longest streak"
-          value={`${stats.longestStreak} ${stats.longestStreak === 1 ? 'day' : 'days'}`}
-          icon={<ChartIcon className="h-3.5 w-3.5" />}
-        />
-        <StatTile
-          label="Sessions"
-          value={stats.totalSessions}
-          hint={`${stats.activeDays} active days`}
-          icon={<CheckIcon className="h-3.5 w-3.5" />}
-        />
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+        <StatTile label="Streak" value={days(stats.currentStreak)} hint={`Best: ${days(stats.longestStreak)}`} />
+        <StatTile label="Full days" value={scheduled.length ? `${full} of ${scheduled.length}` : '–'} hint={`Last ${windowDays} days`} />
+        <StatTile label="Sessions" value={stats.totalSessions} hint="Last 4 months" />
         <StatTile
           label="Average pain"
-          value={stats.averagePain === null ? '—' : `${stats.averagePain}/10`}
+          value={stats.averagePain === null ? '–' : `${stats.averagePain}/10`}
+          hint={stats.averagePain === null ? 'None logged' : 'Last 4 months'}
         />
       </div>
 
       <section className="card p-5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">
-          Daily completion
-        </h2>
-        {hasHistory ? (
-          <div className="mt-4">
-            <Heatmap days={days} today={today} />
-          </div>
+        <h2 className="section-title mb-3">What you got done</h2>
+        <Heatmap days={grid} today={today} />
+      </section>
+
+      <section className="card p-5">
+        <h2 className="section-title mb-3">Average pain by day</h2>
+        {pain.length > 1 ? (
+          <PainChart points={pain} from={from} to={today} />
         ) : (
-          <p className="mt-2.5 text-sm text-muted">
-            Your completion grid appears here once you have logged a session. Each
-            square is one day, shaded by how much of that day you finished.
+          <p className="text-[15px] text-muted">
+            Log pain on at least two days and the trend shows up here. After you tick something off on Today, tap its
+            name to add a number.
           </p>
         )}
       </section>
 
-      <section className="card p-5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">
-          Recent pain &amp; notes
-        </h2>
-        {painPoints.length === 0 ? (
-          <p className="mt-2.5 text-sm text-muted">
-            Nothing logged yet. Add a pain level from any exercise card on the Today page.
-          </p>
-        ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {painPoints.map((log) => {
-              const exercise = exerciseFor(log.exercise_id);
-              return (
-                <li key={log.id} className="flex items-start gap-3 py-3.5">
-                  <CategoryIcon
-                    category={exercise?.category ?? 'General'}
-                    size="sm"
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="truncate font-medium text-ink">
-                        {exercise?.name ?? 'Exercise'}
-                      </span>
-                      <span className="shrink-0 text-xs text-faint">
-                        {formatShortDate(log.completed_on)}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                      {log.pain_level != null && (
-                        <span
-                          className={
-                            log.pain_level >= 5
-                              ? 'chip-danger'
-                              : log.pain_level >= 2
-                                ? 'chip-warn'
-                                : 'chip-ok'
-                          }
-                        >
-                          Pain {log.pain_level}/10
-                        </span>
-                      )}
-                      {log.notes && <span className="text-sm text-muted">{log.notes}</span>}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
+      {notes.length > 0 && (
+        <section className="card p-5">
+          <h2 className="section-title mb-1">How it felt</h2>
+          <ul className="divide-y divide-line">
+            {notes.slice(0, showAll ? 60 : 6).map((l) => (
+              <li key={l.id} className="py-3">
+                <p className="text-[15px] leading-relaxed text-ink">{l.notes}</p>
+                <p className="mt-0.5 text-[13px] text-muted">
+                  {formatShortDate(l.completed_on)} · {nameOf.get(l.exercise_id) ?? 'Routine'}
+                  {l.pain_level !== null && ` · pain ${l.pain_level}/10`}
+                </p>
+              </li>
+            ))}
           </ul>
-        )}
-      </section>
+          {notes.length > 6 && !showAll && (
+            <button type="button" className="btn-ghost -mb-2 -ml-4 !text-accent" onClick={() => setShowAll(true)}>
+              Show more
+            </button>
+          )}
+        </section>
+      )}
+
+      <DataCard />
+
+      {reporting && <ReportSheet onClose={() => setReporting(false)} />}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 {
-  "name": "physio-tracker",
+  "name": "my-first-physio",
   "version": "1.0.0",
   "private": true,
-  "description": "Personal physiotherapy tracking web app (hip impingement rehab regimen).",
+  "description": "My First Physio: your physio's plan on your phone, with reminders and a report to send back.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -11,11 +11,13 @@
     "typecheck": "tsc --noEmit",
     "preview": "npm run build && npx wrangler pages dev out",
     "deploy": "npm run build && npx wrangler pages deploy out",
-    "test": "tsc src/lib/schedule.ts src/lib/date.ts src/lib/types.ts src/lib/stats.ts --outDir .test-build --module commonjs --target es2020 --moduleResolution node --strict && node tests/schedule.test.js && node tests/stats.test.js && node tests/contrast.test.js"
+    "test": "tsc -p tsconfig.test.json && node tests/schedule.test.js && node tests/stats.test.js && node tests/routine.test.js && node tests/reminders.test.js && node tests/ai-rules.test.js && node tests/report.test.js && node tests/contrast.test.js",
+    "test:db": "supabase/tests/run.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
     "next": "^14.2.35",
+    "pdf-lib": "^1.17.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

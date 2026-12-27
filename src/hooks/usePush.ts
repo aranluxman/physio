@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { errorMessage } from '@/lib/errors';
+import { deviceTimeZone } from '@/lib/date';
+import { unsubscribeThisDevice } from '@/lib/push';
 import { useAuth } from './useAuth';
 
 export type PushState =
-  | 'unsupported'   // browser has no Push API (or iOS Safari not installed to Home Screen)
+  | 'unsupported'   // browser has no Push API
+  | 'needs-install' // iPhone or iPad: works once added to the Home Screen
   | 'checking'
   | 'off'           // supported, not subscribed
   | 'on'            // subscribed on this device
@@ -30,8 +33,42 @@ function supported(): boolean {
   );
 }
 
+/** iPhones only allow notifications for sites added to the Home Screen. */
+function needsInstall(): boolean {
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    // iPadOS calls itself a Mac.
+    (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  return ios && !window.matchMedia('(display-mode: standalone)').matches;
+}
+
+/** Tell the server where to reach this device. */
+async function saveSubscription(sub: PushSubscription): Promise<void> {
+  const raw = sub.toJSON();
+  if (!raw.endpoint || !raw.keys?.p256dh || !raw.keys.auth) {
+    throw new Error('The browser returned an incomplete subscription.');
+  }
+  const { error } = await getSupabase().rpc('physio_save_push_subscription', {
+    p_endpoint: raw.endpoint,
+    p_p256dh: raw.keys.p256dh,
+    p_auth: raw.keys.auth,
+    p_timezone: deviceTimeZone(),
+    p_user_agent: navigator.userAgent,
+  });
+  if (error) throw error;
+}
+
+/** Was this subscription made with the server's current key? */
+function matchesKey(sub: PushSubscription, key: Uint8Array): boolean {
+  const used = sub.options.applicationServerKey;
+  if (!used) return false;
+  const bytes = new Uint8Array(used);
+  return bytes.length === key.length && bytes.every((b, i) => b === key[i]);
+}
+
 export function usePush() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [state, setState] = useState<PushState>('checking');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +78,7 @@ export function usePush() {
     let cancelled = false;
     (async () => {
       if (!supported()) {
-        if (!cancelled) setState('unsupported');
+        if (!cancelled) setState(needsInstall() ? 'needs-install' : 'unsupported');
         return;
       }
       if (Notification.permission === 'denied') {
@@ -51,6 +88,10 @@ export function usePush() {
       try {
         const reg = await navigator.serviceWorker.getRegistration('/');
         const sub = await reg?.pushManager.getSubscription();
+        // The browser can be subscribed while the server has no record of it,
+        // which looks "on" and never buzzes. Saving again on every visit heals
+        // that, and keeps the timezone right when someone travels.
+        if (sub && userId) await saveSubscription(sub);
         if (!cancelled) setState(sub ? 'on' : 'off');
       } catch {
         if (!cancelled) setState('off');
@@ -59,14 +100,14 @@ export function usePush() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [userId]);
 
   const enable = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
       if (!supported()) {
-        setState('unsupported');
+        setState(needsInstall() ? 'needs-install' : 'unsupported');
         return;
       }
 
@@ -93,30 +134,17 @@ export function usePush() {
       const publicKey: string | undefined = initData?.publicKey;
       if (!publicKey) throw new Error('The server did not return a push key.');
 
-      const existing = await reg.pushManager.getSubscription();
-      const sub =
-        existing ??
-        (await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
-        }));
-
-      const raw = sub.toJSON() as { endpoint?: string; keys?: { p256dh: string; auth: string } };
-      if (!raw.endpoint || !raw.keys) throw new Error('The browser returned an incomplete subscription.');
-
-      const { error: saveError } = await supabase.from('physio_push_subscriptions').upsert(
-        {
-          user_id: user?.id,
-          endpoint: raw.endpoint,
-          p256dh: raw.keys.p256dh,
-          auth: raw.keys.auth,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Toronto',
-          user_agent: navigator.userAgent.slice(0, 300),
-          failure_count: 0,
-        },
-        { onConflict: 'endpoint' },
-      );
-      if (saveError) throw saveError;
+      const key = urlBase64ToUint8Array(publicKey);
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && !matchesKey(sub, key)) {
+        await sub.unsubscribe();
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: key as BufferSource,
+      });
+      await saveSubscription(sub);
 
       setState('on');
     } catch (err) {
@@ -124,19 +152,13 @@ export function usePush() {
     } finally {
       setBusy(false);
     }
-  }, [user]);
+  }, []);
 
   const disable = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const reg = await navigator.serviceWorker.getRegistration('/');
-      const sub = await reg?.pushManager.getSubscription();
-      if (sub) {
-        const endpoint = sub.endpoint;
-        await sub.unsubscribe();
-        await getSupabase().from('physio_push_subscriptions').delete().eq('endpoint', endpoint);
-      }
+      await unsubscribeThisDevice();
       setState('off');
     } catch (err) {
       setError(errorMessage(err));
@@ -145,5 +167,14 @@ export function usePush() {
     }
   }, []);
 
-  return { state, busy, error, enable, disable };
+  /** Send a sample to this person's devices. Resolves to how many got it. */
+  const test = useCallback(async (): Promise<number> => {
+    const { data, error: e } = await getSupabase().functions.invoke('physio-push', {
+      body: { action: 'test' },
+    });
+    if (e) throw e;
+    return Number(data?.sent ?? 0);
+  }, []);
+
+  return { state, busy, error, enable, disable, test };
 }

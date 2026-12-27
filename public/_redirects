@@ -1,0 +1,3 @@
+# The Schedule page became Workouts.
+/schedule/* /workouts/ 301
+/schedule /workouts/ 301

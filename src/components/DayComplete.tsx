@@ -46,15 +46,15 @@ export function DayComplete({ sessions }: { sessions: number }) {
 
       <span
         className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-full
-          bg-ok text-white shadow-raised"
+          bg-ok text-surface"
       >
         <CheckIcon className="animate-check-pop h-7 w-7" />
       </span>
-      <h2 className="relative mt-3.5 text-lg font-bold text-ok-soft-fg">
+      <h2 className="relative mt-3.5 text-xl font-bold tracking-[-0.018em] text-ok-soft-fg">
         That&rsquo;s everything for today
       </h2>
-      <p className="relative mt-1 text-sm text-ok-soft-fg/85">
-        All {sessions} session{sessions === 1 ? '' : 's'} logged. The hip thanks you.
+      <p className="relative mt-1 text-[15px] text-ok-soft-fg">
+        {sessions === 1 ? 'Your one session is' : `All ${sessions} sessions are`} logged. Rest up.
       </p>
     </section>
   );

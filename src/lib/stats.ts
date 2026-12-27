@@ -8,7 +8,7 @@
  *  - Today is never counted against you while it is still in progress: if it
  *    is incomplete, the streak is measured up to yesterday instead.
  */
-import type { Exercise, LogEntry } from './types';
+import type { Exercise, LogEntry, Skip } from './types';
 import { addDays, daysBetween } from './date';
 import { dayCompletion } from './schedule';
 
@@ -17,8 +17,13 @@ const MAX_LOOKBACK_DAYS = 730;
 
 type DayState = 'complete' | 'incomplete' | 'rest';
 
-function stateOf(exercises: Exercise[], logs: LogEntry[], iso: string): DayState {
-  const { required, completed } = dayCompletion(exercises, logs, iso);
+function stateOf(
+  exercises: Exercise[],
+  logs: LogEntry[],
+  iso: string,
+  skips: Skip[],
+): DayState {
+  const { required, completed } = dayCompletion(exercises, logs, iso, skips);
   if (required === 0) return 'rest';
   return completed >= required ? 'complete' : 'incomplete';
 }
@@ -38,17 +43,18 @@ export function currentStreak(
   exercises: Exercise[],
   logs: LogEntry[],
   today: string,
+  skips: Skip[] = [],
 ): number {
   if (exercises.length === 0 || logs.length === 0) return 0;
   const floor = earliestDay(logs, today);
 
   let cursor = today;
   // An unfinished today does not break the run — start from yesterday instead.
-  if (stateOf(exercises, logs, today) === 'incomplete') cursor = addDays(today, -1);
+  if (stateOf(exercises, logs, today, skips) === 'incomplete') cursor = addDays(today, -1);
 
   let streak = 0;
   while (cursor >= floor) {
-    const state = stateOf(exercises, logs, cursor);
+    const state = stateOf(exercises, logs, cursor, skips);
     if (state === 'incomplete') break;
     if (state === 'complete') streak += 1;
     cursor = addDays(cursor, -1);
@@ -60,6 +66,7 @@ export function longestStreak(
   exercises: Exercise[],
   logs: LogEntry[],
   today: string,
+  skips: Skip[] = [],
 ): number {
   if (exercises.length === 0 || logs.length === 0) return 0;
   const start = earliestDay(logs, today);
@@ -69,7 +76,7 @@ export function longestStreak(
   let run = 0;
   for (let i = 0; i <= span; i++) {
     const iso = addDays(start, i);
-    const state = stateOf(exercises, logs, iso);
+    const state = stateOf(exercises, logs, iso, skips);
     if (state === 'complete') {
       run += 1;
       if (run > best) best = run;
@@ -96,6 +103,7 @@ export function profileStats(
   exercises: Exercise[],
   logs: LogEntry[],
   today: string,
+  skips: Skip[] = [],
 ): ProfileStats {
   const days = new Set(logs.map((l) => l.completed_on));
   const painValues = logs
@@ -103,8 +111,8 @@ export function profileStats(
     .filter((p): p is number => typeof p === 'number');
 
   return {
-    currentStreak: currentStreak(exercises, logs, today),
-    longestStreak: longestStreak(exercises, logs, today),
+    currentStreak: currentStreak(exercises, logs, today, skips),
+    longestStreak: longestStreak(exercises, logs, today, skips),
     totalSessions: logs.length,
     activeDays: days.size,
     averagePain:

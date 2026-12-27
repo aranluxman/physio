@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "outDir": ".test-build",
+    "rootDir": ".",
+    "module": "commonjs",
+    "target": "es2020",
+    "lib": ["es2022", "dom"],
+    "moduleResolution": "node",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "files": [
+    "src/lib/stats.ts",
+    "src/lib/transfer.ts",
+    "src/lib/report.ts",
+    "supabase/functions/physio-push/reminders.ts",
+    "supabase/functions/physio-ai/rules.ts"
+  ]
+}
